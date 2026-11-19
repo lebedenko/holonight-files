@@ -29,8 +29,11 @@ TEST(FilesPreferences, LayersTypesAndProvenance) {
   const auto profile = dir.filePath("config-labwc.toml");
   EXPECT_TRUE(AppSettings::defaults().header().showCloseButton());
   save(base, hidden);
-  for (const auto& value : {QByteArray("[general]\nrestore_last_location = true\n"),
-                            QByteArray("[header]\nshow_close_button = 1\n"), QByteArray("[broken")}) {
+  for (const auto& value : {
+           QByteArray("[general]\nrestore_last_location = true\n"),
+           QByteArray("[header]\nshow_close_button = 1\n"),
+           QByteArray("[broken"),
+       }) {
     save(profile, value);
     const auto settings = AppSettings::load(base, profile, warnings);
     EXPECT_FALSE(settings.header().showCloseButton());

@@ -53,8 +53,13 @@ TEST(FileDrop, ModifierPolicyRejectsUnsupportedRequests) {
 TEST(FileDrop, StrictBatchValidationAndDeduplication) {
   const auto local = QUrl::fromLocalFile(QStringLiteral("/tmp/space % # é"));
   EXPECT_EQ(FileTransfer::localPaths({local, local}), QStringList{local.toLocalFile()});
-  for (const auto& bad : {QUrl(), QUrl("https://example.org/a"), QUrl("file://server/tmp/a"), QUrl("relative"),
-                          QUrl("file:///tmp/a#fragment")}) {
+  for (const auto& bad : {
+           QUrl(),
+           QUrl("https://example.org/a"),
+           QUrl("file://server/tmp/a"),
+           QUrl("relative"),
+           QUrl("file:///tmp/a#fragment"),
+       }) {
     EXPECT_TRUE(FileTransfer::localPaths({local, bad}).isEmpty());
   }
   EXPECT_TRUE(FileTransfer::parseUriList(local.toEncoded() + "\r\nfile:///bad%zz\r\n").isEmpty());

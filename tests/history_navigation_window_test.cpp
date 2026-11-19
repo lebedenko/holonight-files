@@ -54,8 +54,10 @@ struct HistoryWindow {
     }
     engine.setInitialProperties({{QStringLiteral("controller"), QVariant::fromValue(&controller)}});
     if (preferences != nullptr) {
-      engine.setInitialProperties({{QStringLiteral("controller"), QVariant::fromValue(&controller)},
-                                   {QStringLiteral("preferences"), QVariant::fromValue(preferences)}});
+      engine.setInitialProperties({
+          {QStringLiteral("controller"), QVariant::fromValue(&controller)},
+          {QStringLiteral("preferences"), QVariant::fromValue(preferences)},
+      });
     }
     engine.loadFromModule("HolonightFiles", "Main");
   }

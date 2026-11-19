@@ -47,7 +47,7 @@ void PathFinderModel::configure() {
       }
     }
     if (result.valid) {
-      result.exclusions = SearchSettings::read(registry);
+      result.exclusions = SearchSettings::read(registry).exclusions();
     }
     StderrWarningSink warnings;
     for (const auto& diagnostic : result.diagnostics) {

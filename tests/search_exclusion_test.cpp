@@ -121,7 +121,7 @@ TEST(SearchExclusions, EquivalentRulesAndXdgFallbacks) {
   const ScopedEnvironmentVariable cache("XDG_CACHE_HOME", QStringLiteral("relative"));
   const ScopedEnvironmentVariable data("XDG_DATA_HOME", QString{});
   QStringList diagnostics;
-  const auto defaults = SearchExclusionPolicy::compile(SearchSettings(), diagnostics);
+  const auto defaults = SearchExclusionPolicy::compile(SearchSettings().exclusions(), diagnostics);
   const auto redundant =
       SearchExclusionPolicy::compile({.paths = {"~/folder/../.cache"}, .patterns = {".git", "build*"}}, diagnostics);
   EXPECT_EQ(defaults, redundant);

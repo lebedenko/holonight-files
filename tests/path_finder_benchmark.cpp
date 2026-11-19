@@ -126,7 +126,7 @@ int persistenceBenchmark(const QString& root) {
     return 11;
   }
   QStringList diagnostics;
-  const auto policy = SearchExclusionPolicy::compile(SearchSettings(), diagnostics);
+  const auto policy = SearchExclusionPolicy::compile(SearchSettings().exclusions(), diagnostics);
   const std::atomic_bool cancelled = false;
   QElapsedTimer timer;
   timer.start();
@@ -210,7 +210,7 @@ int main(int argc, char** argv) {
   if (arguments.size() == 3 && arguments.at(1) == QStringLiteral("--traverse")) {
     const QString& root = arguments.at(2);
     QStringList diagnostics;
-    const auto policy = SearchExclusionPolicy::compile(SearchSettings(), diagnostics);
+    const auto policy = SearchExclusionPolicy::compile(SearchSettings().exclusions(), diagnostics);
     const std::atomic_bool cancelled = false;
     for (const bool prune : {false, true}) {
       QElapsedTimer traversal;

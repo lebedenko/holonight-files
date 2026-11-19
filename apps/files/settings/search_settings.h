@@ -14,7 +14,7 @@ struct SearchSettings {
       .default_value = {},
       .description = "Excluded directory basenames",
   };
-  operator SearchExclusions() const { return {.paths = paths, .patterns = patterns}; }
+  [[nodiscard]] SearchExclusions exclusions() const { return {.paths = paths, .patterns = patterns}; }
   QStringList paths;
   QStringList patterns;
   static void declare(SettingsRegistry& registry) {

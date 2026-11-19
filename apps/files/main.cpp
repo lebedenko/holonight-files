@@ -92,8 +92,10 @@ int main(int argc, char* argv[]) {
   QObject::connect(
       &engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(EXIT_FAILURE); },
       Qt::QueuedConnection);
-  engine.setInitialProperties({{QStringLiteral("controller"), QVariant::fromValue(&controller)},
-                               {QStringLiteral("preferences"), QVariant::fromValue(&preferences)}});
+  engine.setInitialProperties({
+      {QStringLiteral("controller"), QVariant::fromValue(&controller)},
+      {QStringLiteral("preferences"), QVariant::fromValue(&preferences)},
+  });
   engine.loadFromModule("HolonightFiles", "Main");
   if (engine.rootObjects().isEmpty()) {
     return EXIT_FAILURE;

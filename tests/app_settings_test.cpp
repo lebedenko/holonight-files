@@ -160,8 +160,11 @@ TEST(AppSettings, InvalidSelectedProfileRetainsBaseAndNeverFallsThrough) {
     EXPECT_EQ(file.write(content), content.size());
   };
   writeProfile("later", "[general]\nrestore_last_location = false\n");
-  for (const auto& content : {QByteArray("[general]\nrestore_last_location = 42\n"), QByteArray("[general\ninvalid"),
-                              QByteArray("general = false\n")}) {
+  for (const auto& content : {
+           QByteArray("[general]\nrestore_last_location = 42\n"),
+           QByteArray("[general\ninvalid"),
+           QByteArray("general = false\n"),
+       }) {
     writeProfile("first", content);
     RecordingWarningSink warnings;
     const auto settings = AppSettings::load(base, warnings);

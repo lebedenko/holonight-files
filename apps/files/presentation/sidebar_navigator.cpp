@@ -79,9 +79,12 @@ void SidebarNavigator::assign(int section, int index) {
 }
 void SidebarNavigator::navigate(int command, int count, qreal viewportHeight, const QVariantList& tops) {
   cursor_.move({.command = static_cast<Holonight::NavigationCommand>(command), .count = count},
-               {.count = flatCount(), .columns = 1, .viewportHeight = viewportHeight, .rect = [&](int row) {
-                  return QRectF(0, row < tops.size() ? tops[row].toReal() : row * 32, 1, 32);
-                }});
+               {
+                   .count = flatCount(),
+                   .columns = 1,
+                   .viewportHeight = viewportHeight,
+                   .rect = [&](int row) { return QRectF(0, row < tops.size() ? tops[row].toReal() : row * 32, 1, 32); },
+               });
   emit cursorChanged();
   emit revealRequested(section(), index());
 }

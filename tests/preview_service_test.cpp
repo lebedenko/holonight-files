@@ -364,8 +364,11 @@ TEST(PreviewService, SpecialFilesAndReplacementCannotBlockWorkerOrShutdown) {
     environment.insert("FILES_FIFO_CHILD", "1");
     child.setProcessEnvironment(environment);
     child.start(QCoreApplication::applicationFilePath(),
-                {"--gtest_filter=PreviewService.SpecialFilesAndReplacementCannotBlockWorkerOrShutdown",
-                 "--image-runtime", files_test::imageRuntime.directory});
+                {
+                    "--gtest_filter=PreviewService.SpecialFilesAndReplacementCannotBlockWorkerOrShutdown",
+                    "--image-runtime",
+                    files_test::imageRuntime.directory,
+                });
     ASSERT_TRUE(child.waitForStarted());
     const bool finished = child.waitForFinished(10000);
     if (!finished) {
