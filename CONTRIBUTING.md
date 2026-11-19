@@ -52,3 +52,8 @@ Before publication, run the umbrella `scripts/check-isolated-previews.py` gate
 as documented in `docs/initiatives/image-isolation.md` in the umbrella repository.
 It requires the real user session manager, namespaces and cgroups and covers
 staged and relocated prefixes. Required host skips and missing results fail.
+
+Clang-tidy translates GCC-only direct-access flags in temporary analysis databases;
+no manual database edits are needed. See the umbrella
+[translation contract](../docs/initiatives/clang-tidy-compatibility.md) when working
+in the coordinated checkout. Standalone helper regressions: `python3 scripts/test-quality.py`.
