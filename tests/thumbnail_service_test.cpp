@@ -12,6 +12,7 @@
 #include <HolonightFileBrowser/preview/thumbnail_service.h>
 #include <array>
 #include <gtest/gtest.h>
+#include <holonight_thumbnails/cache.h>
 
 using files_test::fixturePattern;
 using files_test::renderJpegBytes;
@@ -491,9 +492,16 @@ TEST(ThumbnailService, SvgPolicyMarkerRejectsLegacyThumbnailsAndRevisionMismatch
   QFile file(path);
   ASSERT_TRUE(file.open(QIODevice::ReadOnly));
   const std::atomic_bool running{false};
-  auto rendered =
-      ThumbnailService::renderSvg(file, path, "revision", bytes, {100, 100}, ThumbnailService::Tier::Normal, running);
-  ASSERT_EQ(rendered.outcome, HolonightImages::Outcome::Success);
+  const QFileInfo info(path);
+  QImage image(128, 128, QImage::Format_ARGB32_Premultiplied);
+  image.fill(Qt::red);
+  ASSERT_TRUE(HolonightThumbnails::store({.uri = QUrl::fromLocalFile(path),
+                                          .modified = info.lastModified(),
+                                          .size = info.size(),
+                                          .required = image.size(),
+                                          .kind = HolonightThumbnails::Kind::Svg,
+                                          .revision = "revision"},
+                                         image, running));
   const auto lookup = [&](const QString& revision) {
     return ThumbnailService::lookup(file, path, revision, ThumbnailService::Tier::Normal, {100, 100}, running, {},
                                     ThumbnailService::ImageKind::Svg, {}, files_test::imageRuntime);

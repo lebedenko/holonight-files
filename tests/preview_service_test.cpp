@@ -4,6 +4,7 @@
 #include "preview_service_test_access.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
@@ -19,6 +20,7 @@
 
 #include <HolonightFileBrowser/preview/preview_service.h>
 #include <gtest/gtest.h>
+#include <holonight_thumbnails/cache.h>
 #include <iostream>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -1021,14 +1023,31 @@ TEST(PreviewService, SvgDispatchUsesMimeOrSuffixAndValidatesContent) {
 }
 TEST(PreviewService, SvgPolicyValidationPrecedesThumbnailLookup) {
   QTemporaryDir dir(fixturePattern("svg-policy"));
-  const auto path = writeFile(dir, "external.svg", smallSvg("<image href='linked.png'/>"));
-  QFile source(path);
-  ASSERT_TRUE(source.open(QIODevice::ReadOnly));
+  QTemporaryDir cache(fixturePattern("svg-policy-cache"));
+  const auto previousCache = qgetenv("XDG_CACHE_HOME");
+  qputenv("XDG_CACHE_HOME", QFile::encodeName(cache.path()));
+  const auto restoreCache = qScopeGuard([&] {
+    if (previousCache.isNull()) {
+      qunsetenv("XDG_CACHE_HOME");
+    } else {
+      qputenv("XDG_CACHE_HOME", previousCache);
+    }
+  });
+  const auto linked = writeFile(dir, "linked.svg", smallSvg("<image href='linked.png'/>"));
+  const auto remote = writeFile(dir, "remote.svg", smallSvg("<image href='https://example.invalid/image.png'/>"));
   const std::atomic_bool running{false};
-  ASSERT_EQ(
-      ThumbnailService::renderSvg(source, path, {}, smallSvg(), {128, 128}, ThumbnailService::Tier::Normal, running)
-          .outcome,
-      HolonightImages::Outcome::Success);
+  QImage thumbnail(128, 128, QImage::Format_ARGB32_Premultiplied);
+  thumbnail.fill(Qt::red);
+  for (const auto& path : {linked, remote}) {
+    const QFileInfo info(path);
+    ASSERT_TRUE(HolonightThumbnails::store({.uri = QUrl::fromLocalFile(path),
+                                            .modified = info.lastModified(),
+                                            .size = info.size(),
+                                            .required = thumbnail.size(),
+                                            .kind = HolonightThumbnails::Kind::Svg,
+                                            .revision = {}},
+                                           thumbnail, running));
+  }
   PreviewService service{files_test::imageRuntime};
   service.setRequestedSize(PreviewService::PreviewConsumer::Pane, {128, 128});
   std::atomic_int cacheInspections = 0;
@@ -1037,12 +1056,14 @@ TEST(PreviewService, SvgPolicyValidationPrecedesThumbnailLookup) {
       ++cacheInspections;
     }
   });
-  setTargetFromFile(service, path);
-  ASSERT_TRUE(settled(service));
-  EXPECT_FALSE(service.hasImage());
-  EXPECT_EQ(service.previewErrorKind(), PreviewService::PreviewErrorKind::Unsupported);
-  EXPECT_TRUE(service.previewErrorMessage().contains("resource"));
-  EXPECT_TRUE(service.quickLookEligible());
+  for (const auto& path : {linked, remote}) {
+    setTargetFromFile(service, path);
+    ASSERT_TRUE(settled(service));
+    EXPECT_FALSE(service.hasImage());
+    EXPECT_EQ(service.previewErrorKind(), PreviewService::PreviewErrorKind::Unsupported);
+    EXPECT_TRUE(service.previewErrorMessage().contains("resource"));
+    EXPECT_TRUE(service.quickLookEligible());
+  }
   EXPECT_EQ(cacheInspections.load(), 0);
 }
 TEST(PreviewService, SvgDiskAndMemoryCachesReuseValidatedPixels) {
@@ -1115,6 +1136,37 @@ TEST(PreviewService, SvgRetargetDuringRenderSuppressesStalePixelsAndCacheWrite) 
   EXPECT_FALSE(service.hasImage());
   EXPECT_FALSE(service.vectorImage());
   EXPECT_EQ(commits.load(), 0);
+}
+
+TEST(PreviewService, SvgSourceReplacementDuringRenderSuppressesPixelsAndCacheWrite) {
+  QTemporaryDir dir(fixturePattern("svg-mutation"));
+  const auto path = writeFile(dir, "small.svg", smallSvg());
+  const auto replacement = writeFile(dir, "replacement.svg", smallSvg("<circle r='5'/>"));
+  std::atomic_bool replaced{false};
+  std::atomic_int commits{0};
+  PreviewService service{files_test::imageRuntime};
+  PreviewServiceTestAccess::thumbnailStage(service, [&](ThumbnailService::Stage stage) {
+    if (stage == ThumbnailService::Stage::OriginalDecoded) {
+      replaced.store(::rename(QFile::encodeName(replacement).constData(), QFile::encodeName(path).constData()) == 0);
+    } else if (stage == ThumbnailService::Stage::BeforeCommit) {
+      ++commits;
+    }
+  });
+  setTargetFromFile(service, path);
+  ASSERT_TRUE(settled(service));
+  EXPECT_TRUE(replaced.load());
+  EXPECT_FALSE(service.hasImage());
+  EXPECT_EQ(commits.load(), 0);
+}
+
+TEST(PreviewService, SvgMissingRuntimeReportsUnavailable) {
+  QTemporaryDir dir(fixturePattern("svg-runtime"));
+  const auto path = writeFile(dir, "small.svg", smallSvg());
+  PreviewService service{HolonightFileBrowser::ImageRuntimeOptions{dir.filePath("missing")}};
+  setTargetFromFile(service, path);
+  ASSERT_TRUE(settled(service));
+  EXPECT_FALSE(service.hasImage());
+  EXPECT_EQ(service.previewErrorKind(), PreviewService::PreviewErrorKind::RuntimeUnavailable);
 }
 
 TEST(PreviewService, SvgInputBudgetRejectsOversizedSource) {
