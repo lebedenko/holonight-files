@@ -279,6 +279,7 @@ Item {
                         iconName: delegate.iconName
                         isDirectory: delegate.isDir
                         extent: root.iconColumnWidth
+                        preferLogicalSize: true
                         failureCache: IconFallbacks
                         folderFallback: "qrc:/qt/qml/HolonightFiles/icons/folder-fallback.svg"
                         fileFallback: "qrc:/qt/qml/HolonightFiles/icons/generic-file-fallback.svg"

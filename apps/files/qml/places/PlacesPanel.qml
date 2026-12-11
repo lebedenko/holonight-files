@@ -103,7 +103,7 @@ Item {
                     objectName: "placeThemeIcon"
                     anchors.centerIn: parent
                     size: parent.implicitWidth
-                    source: "image://icon/" + row.iconName + "?revision=" + HnAppearance.revision
+                    source: "image://icon/" + row.iconName + "?revision=" + HnAppearance.revision + "&logicalSize=" + themeIcon.size
                     rendering: HnIcon.Original
                     visible: !hasError
                 }
@@ -127,7 +127,7 @@ Item {
                     objectName: "placeWarningThemeIcon"
                     anchors.centerIn: parent
                     size: parent.implicitWidth
-                    source: "image://icon/dialog-warning?revision=" + HnAppearance.revision
+                    source: "image://icon/dialog-warning?revision=" + HnAppearance.revision + "&logicalSize=" + warningThemeIcon.size
                     rendering: HnIcon.Original
                     visible: !hasError
                 }

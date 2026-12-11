@@ -142,7 +142,7 @@ Item {
                         objectName: "deviceThemeIcon"
                         anchors.centerIn: parent
                         size: parent.implicitWidth
-                        source: "image://icon/" + row.iconName + "?revision=" + HnAppearance.revision
+                        source: "image://icon/" + row.iconName + "?revision=" + HnAppearance.revision + "&logicalSize=" + themeIcon.size
                         visible: !hasError
                     }
                     HnIcon {

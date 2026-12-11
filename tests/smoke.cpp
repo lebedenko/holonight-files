@@ -28,6 +28,7 @@
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
+#include <QUrlQuery>
 #include <QThread>
 #include <QWheelEvent>
 #include <QtMath>
@@ -918,6 +919,8 @@ TEST(Files, IconColumnUsesThemeIconsAndFallsBackToBundledGlyphs) {
       EXPECT_TRUE(rowIcons(list, row).theme->property("source").toString().startsWith(
           "image://icon/folder/inode-directory?revision="))
           << row;
+      const QUrlQuery query(rowIcons(list, row).theme->property("source").toUrl());
+      EXPECT_EQ(query.queryItemValue("logicalSize"), "32");
     }
     for (const int row : {1, 2}) {
       ASSERT_TRUE(QTest::qWaitFor([&] {

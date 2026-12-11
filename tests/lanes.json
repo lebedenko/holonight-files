@@ -308,6 +308,7 @@
     "HistoryWindow.HeaderPreferencesReloadWithoutMovingFocusOrReservingCloseSpace",
     "IconFallbacks.EngineInitializationIsIdempotentAndProvidersAreIndependent",
     "IconFallbacks.ExactChainsAreSharedWithinEngineAndIsolatedBetweenEngines",
+    "IconImageProvider.LogicalSizeSelectsArtworkAtEachDisplayScale",
     "IconImageProvider.MissingAndMalformedChainsStayNullAndReuseCachedMisses",
     "IconImageProvider.NoInstalledThemeResolvesNeitherFolderNorGenericFile",
     "IconImageProvider.RepeatedNamedFolderRequestsDoNotInflateLookupsOrWarnings",

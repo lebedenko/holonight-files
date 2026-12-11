@@ -13,6 +13,7 @@
 
 #include <atomic>
 #include <gtest/gtest.h>
+#include <tuple>
 
 using files_test::fixturePattern;
 using files_test::scopedIconTheme;
@@ -68,6 +69,68 @@ TEST(IconImageProvider, ThemeHitIsRenderedAtTheRequestedPhysicalSize) {
   EXPECT_EQ(pixmap.size(), QSize(30, 30));
   EXPECT_EQ(size, QSize(30, 30));
   EXPECT_DOUBLE_EQ(pixmap.devicePixelRatio(), 1.0);
+}
+
+TEST(IconImageProvider, LogicalSizeSelectsArtworkAtEachDisplayScale) {
+  QTemporaryDir root(fixturePattern("icon-scaled-theme"));
+  ASSERT_TRUE(root.isValid());
+  const QDir theme(root.filePath("scaled-test-theme"));
+  struct Variant {
+    const char* directory;
+    int logicalSize;
+    int scale;
+    Qt::GlobalColor color;
+  };
+  const Variant variants[] = {
+      {"16", 16, 1, Qt::gray},    {"16@2", 16, 2, Qt::darkGray}, {"20@2", 20, 2, Qt::black},
+      {"24@3", 24, 3, Qt::white}, {"32", 32, 1, Qt::blue},       {"64", 64, 1, Qt::green},
+  };
+  QByteArray metadata =
+      "[Icon Theme]\nName=scaled-test-theme\nDirectories=16,32,64\n"
+      "ScaledDirectories=16@2,20@2,24@3\n";
+  for (const auto& [directory, logicalSize, scale, color] : variants) {
+    ASSERT_TRUE(theme.mkpath(directory));
+    metadata += QByteArray("\n[") + directory + "]\nSize=" + QByteArray::number(logicalSize) +
+                "\nType=Fixed\nScale=" + QByteArray::number(scale) + '\n';
+    QImage image(logicalSize * scale, logicalSize * scale, QImage::Format_ARGB32);
+    for (const auto& [name, listColor, gridColor] : {
+             std::tuple{"folder", Qt::blue, Qt::green},
+             std::tuple{"folder-documents", Qt::cyan, Qt::yellow},
+             std::tuple{"text-plain", Qt::magenta, Qt::red},
+         }) {
+      image.fill(logicalSize == 32 ? listColor : logicalSize == 64 ? gridColor : color);
+      ASSERT_TRUE(image.save(theme.filePath(QString::fromLatin1(directory) + '/' + name + ".png")));
+    }
+  }
+  QFile index(theme.filePath("index.theme"));
+  ASSERT_TRUE(index.open(QIODevice::WriteOnly));
+  ASSERT_EQ(index.write(metadata), metadata.size());
+  index.close();
+
+  const auto restore = scopedIconTheme({root.path()}, QStringLiteral("scaled-test-theme"));
+  IconImageProvider provider;
+  const auto check = [&](const QString& chain, int physical, int logical, Qt::GlobalColor color) {
+    SCOPED_TRACE(qPrintable(QStringLiteral("%1 at %2 logical / %3 physical").arg(chain).arg(logical).arg(physical)));
+    const QSize pixels(physical, physical);
+    QSize size;
+    const auto id = chain + QStringLiteral("?revision=1&logicalSize=") + QString::number(logical);
+    const QPixmap pixmap = provider.requestPixmap(id, &size, pixels);
+    ASSERT_FALSE(pixmap.isNull());
+    EXPECT_EQ(pixmap.size(), pixels);
+    EXPECT_EQ(size, pixels);
+    EXPECT_DOUBLE_EQ(pixmap.devicePixelRatio(), 1.0);
+    EXPECT_EQ(pixmap.toImage().pixelColor(physical / 2, physical / 2), QColor(color));
+  };
+  for (const qreal scale : {1.0, 1.25, 2.0}) {
+    check("folder/inode-directory", qRound(32 * scale), 32, Qt::blue);
+    check("folder-documents/folder/inode-directory", qRound(32 * scale), 32, Qt::cyan);
+    check("text-plain/application-x-generic", qRound(32 * scale), 32, Qt::magenta);
+    check("folder/inode-directory", qRound(64 * scale), 64, Qt::green);
+    check("folder-documents/folder/inode-directory", qRound(64 * scale), 64, Qt::yellow);
+    check("text-plain/application-x-generic", qRound(64 * scale), 64, Qt::red);
+    // At 200%, Places and the 100% list share the same candidate and physical size.
+    check("folder-documents", qRound(16 * scale), 16, scale == 2.0 ? Qt::darkGray : Qt::gray);
+  }
 }
 
 TEST(IconImageProvider, RepeatedRequestsAreServedFromCache) {
