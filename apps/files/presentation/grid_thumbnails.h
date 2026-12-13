@@ -24,7 +24,7 @@ class GridThumbnails : public QObject {
       return false;
     }
     const auto suffix = QFileInfo(name).suffix().toLower();
-    static const auto suffixes = HolonightImages::supportedSuffixes();
+    static const auto suffixes = HolonightImages::supportedSuffixes() + QStringList{"avif", "heif", "heic", "hif"};
     return !suffix.isEmpty() && suffix != QStringLiteral("pdf") &&
            (suffix == QStringLiteral("svg") || suffixes.contains(suffix));
   }

@@ -44,7 +44,7 @@ DirectoryController::DirectoryController(HoloNight::System::StorageController* s
                                          HolonightFileBrowser::ImageRuntimeOptions runtime)
     : QObject(parent),
       devices_(storage != nullptr ? new DevicesModel(storage, this, std::move(capacity)) : new DevicesModel(this)),
-      preview_(std::move(runtime)) {
+      preview_({.directory = std::move(runtime.directory), .enableAvifAndHeif = true}) {
   connect(&input_preferences_, &Holonight::InputPreferences::profileChanged, this,
           &DirectoryController::resetNavigationInput);
   connect(this, &DirectoryController::navigated, this,

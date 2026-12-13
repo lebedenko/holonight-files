@@ -17,6 +17,8 @@ Icons have no line numbers.
 
 Grid view shows supported raster images and SVGs as asynchronous thumbnails in the existing 64 × 64 px icon area. Thumbnails preserve aspect ratio, transparency and image orientation, use the first animation frame, and keep small raster originals at native size. Folders, extensionless and unsupported files retain their icons; icons also remain visible while thumbnails load or if decoding fails. Requests follow display scaling and refreshed file metadata, and only instantiated grid tiles request thumbnails.
 
+AVIF, HEIF, HEIC and HIF previews show the primary SDR still in the grid, sidebar and Quick Look through the sandboxed Images runtime.
+
 In either view, click to select and preview, then double-click or press Enter to
 open. In VISUAL mode a click extends the selection and double-click does not
 open. The Up button opens the parent and selects the folder just exited.

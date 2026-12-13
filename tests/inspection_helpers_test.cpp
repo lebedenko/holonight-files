@@ -163,7 +163,7 @@ TEST(InspectionKeys, ArrowKeysReachListingAndQuickLookScopes) {
 
 TEST(GridThumbnails, EligibilityNativeEncodingAndPhysicalSizing) {
   GridThumbnails thumbnails;
-  for (const auto& suffix : HolonightImages::supportedSuffixes() + QStringList{"svg"}) {
+  for (const auto& suffix : HolonightImages::supportedSuffixes() + QStringList{"svg", "avif", "heif", "heic", "hif"}) {
     EXPECT_EQ(thumbnails.eligible("photo." + suffix.toUpper(), false, false, S_IFREG), suffix != "pdf");
   }
   for (const auto* name : {"file", "file.pdf", "file.mp4", "file.txt"}) {
