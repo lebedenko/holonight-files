@@ -1275,12 +1275,12 @@ TEST(PreviewService, ClosingDuringInspectionPreservesInspectionWithoutLoadingTex
 
 TEST(PreviewService, ClosingBlockedTextThenReopeningRejectsOldRequest) {
   QTemporaryDir dir(fixturePattern("demand-reopen"));
+  QSemaphore entered;
+  QSemaphore release;
   PreviewService service{files_test::imageRuntime};
   setTargetFromFile(service, writeNumberedLines(dir, "a.txt", 3));
   ASSERT_TRUE(settled(service));
-  QSemaphore entered;
-  QSemaphore release;
-  const auto guard = qScopeGuard([&] { release.release(); });
+  auto guard = qScopeGuard([&] { release.release(); });
   PreviewServiceTestAccess::beforeText(service, [&] {
     entered.release();
     release.acquire();
@@ -1290,9 +1290,14 @@ TEST(PreviewService, ClosingBlockedTextThenReopeningRejectsOldRequest) {
   EXPECT_FALSE(service.busy());
   EXPECT_TRUE(service.quickLookBusy());
   service.setQuickLookActive(false);
-  PreviewServiceTestAccess::beforeText(service, {});
+  // Hold the replacement too, so the old result cannot satisfy the final assertions.
   service.setQuickLookActive(true);
   release.release();
+  ASSERT_TRUE(QTest::qWaitFor([&] { return entered.tryAcquire(); }, 2000));
+  EXPECT_TRUE(service.quickLookBusy());
+  EXPECT_EQ(service.textLineCount(), 0);
+  release.release();
+  guard.dismiss();
   ASSERT_TRUE(settled(service));
   EXPECT_EQ(service.textLineCount(), 3);
   EXPECT_EQ(service.currentLineIndex(), 0);

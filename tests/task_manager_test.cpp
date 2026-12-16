@@ -5,6 +5,8 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QSemaphore>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -333,26 +335,8 @@ TEST(TaskManager, ConflictPromptAppearsWithinFiftyMilliseconds) {
   ASSERT_TRUE(waitUntilIdle(tasks));
 }
 
-TEST(TaskManager, CancelWhileBlockedOnPromptRespondsWithinAPollInterval) {
-  // REQ-NF-002: the worker's wait loop polls the semaphore every 5ms against the cancellation
-  // flag (mirroring DirectoryModel::acquireBatchSlot) — cancelling should not wait out anywhere
-  // near a full I/O timescale, only a small, bounded number of poll intervals.
-  QTemporaryDir src(fixturePattern("tm-cancel-latency-src"));
-  QTemporaryDir dst(fixturePattern("tm-cancel-latency-dst"));
-  ASSERT_TRUE(src.isValid() && dst.isValid());
-  const auto file = writeFile(src, "file.txt");
-  writeFile(dst, "file.txt");
-  TaskManager tasks;
-  tasks.enqueueCopy({file}, dst.path());
-  ASSERT_TRUE(QTest::qWaitFor([&] { return tasks.hasPrompt(); }));
-  QElapsedTimer timer;
-  timer.start();
-  tasks.cancelCurrentTask();
-  ASSERT_TRUE(waitUntilIdle(tasks));
-  EXPECT_LT(timer.elapsed(), 100);
-}
-
 struct TaskManagerTestAccess {
+  static void observeWait(TaskManager& tasks, QSemaphore& waiting) { tasks.prompt_wait_for_test_ = &waiting; }
   static quint64 taskId(const TaskManager& tasks) { return tasks.active_task_id_; }
   static bool waitForPostedPrompt(const TaskManager& tasks) {
     QElapsedTimer timer;
@@ -363,6 +347,33 @@ struct TaskManagerTestAccess {
     return tasks.prompt_serial_->load() > 0;
   }
 };
+
+TEST(TaskManager, CancelWhileBlockedOnPromptRespondsWithinAPollInterval) {
+  // REQ-NF-002: the worker's wait loop polls the semaphore every 5ms against the cancellation
+  // flag (mirroring DirectoryModel::acquireBatchSlot) — cancelling should not wait out anywhere
+  // near a full I/O timescale, only a small, bounded number of poll intervals.
+  QTemporaryDir src(fixturePattern("tm-cancel-latency-src"));
+  QTemporaryDir dst(fixturePattern("tm-cancel-latency-dst"));
+  ASSERT_TRUE(src.isValid() && dst.isValid());
+  const auto file = writeFile(src, "file.txt");
+  writeFile(dst, "file.txt");
+  QSemaphore waiting;
+  TaskManager tasks;
+  TaskManagerTestAccess::observeWait(tasks, waiting);
+  tasks.enqueueCopy({file}, dst.path());
+  ASSERT_TRUE(QTest::qWaitFor([&] { return tasks.hasPrompt(); }));
+  ASSERT_TRUE(waiting.tryAcquire(1, 2000));
+  QElapsedTimer timer;
+  timer.start();
+  tasks.cancelCurrentTask();
+  ASSERT_TRUE(waitUntilIdle(tasks));
+  EXPECT_LT(timer.elapsed(), 100);
+  EXPECT_FALSE(tasks.hasPrompt());
+  QSignalSpy finished(&tasks, &TaskManager::shutdownFinished);
+  tasks.shutdown();
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !finished.isEmpty(); }));
+  EXPECT_EQ(finished.count(), 1);
+}
 
 TEST(TaskManager, CancellationBeforePromptDeliveryDiscardsQueuedCallbacks) {
   QTemporaryDir src(fixturePattern("tm-undelivered-src"));

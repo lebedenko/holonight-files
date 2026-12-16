@@ -21,10 +21,14 @@ namespace {
 // At most two batch deliveries may be queued. Cancellation makes the worker wait
 // interruptible, including when the model destructor stops processing GUI events.
 std::shared_ptr<QSemaphore> acquireBatchSlot(const std::shared_ptr<QSemaphore>& deliverySlots,
-                                             const std::shared_ptr<std::atomic_bool>& cancel) {
+                                             const std::shared_ptr<std::atomic_bool>& cancel,
+                                             const std::function<void()>& onWait) {
   while (!cancel->load()) {
     if (deliverySlots->tryAcquire(1, 5)) {
       return {deliverySlots.get(), [deliverySlots](QSemaphore*) { deliverySlots->release(); }};
+    }
+    if (onWait) {
+      onWait();
     }
   }
   return {};
@@ -223,6 +227,7 @@ void DirectoryModel::startWalk(const QString& path, bool diff) {
   cancellation_ = std::make_shared<std::atomic_bool>(false);
   const auto cancel = cancellation_;
   walk_in_flight_ = true;
+  const auto onWait = batch_wait_for_test_;
   const auto beforeOpen = before_open_for_test_;
   const int readErrorAfter = read_error_after_for_test_;
   const auto deliverySlots = std::make_shared<QSemaphore>(2);
@@ -235,16 +240,16 @@ void DirectoryModel::startWalk(const QString& path, bool diff) {
   const auto acceptedLoad = std::make_shared<bool>(false);
   QMetaObject::invokeMethod(
       worker_,
-      [this, path, generation, diff, cancel, beforeOpen, readErrorAfter, deliverySlots, classifier, acceptedLoad,
-       placeIcons] {
+      [this, path, generation, diff, cancel, beforeOpen, readErrorAfter, deliverySlots, onWait, classifier,
+       acceptedLoad, placeIcons] {
         if (!cancel->load()) {
           resolveLocation(path, generation);
         }
         HolonightFileBrowser::walkDirectory(
             path, cancel, beforeOpen, readErrorAfter, placeIcons,
-            [this, path, generation, diff, cancel, deliverySlots, classifier, acceptedLoad](
+            [this, path, generation, diff, cancel, deliverySlots, onWait, classifier, acceptedLoad](
                 QList<DirectoryEntry> entries, bool finished, QString error) {
-              const auto slot = acquireBatchSlot(deliverySlots, cancel);
+              const auto slot = acquireBatchSlot(deliverySlots, cancel, onWait);
               if (!slot && !finished) {
                 return;
               }

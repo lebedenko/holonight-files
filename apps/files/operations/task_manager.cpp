@@ -20,10 +20,13 @@ using TaskSummary = TaskManager::TaskSummary;
 // Mirrors DirectoryModel::acquireBatchSlot's polling idiom: waits for a prompt answer while
 // staying responsive to cancellation. Returns false if the wait was aborted by Ctrl+C instead of
 // an actual answer being supplied.
-bool waitForPromptAnswer(QSemaphore* semaphore, const std::shared_ptr<std::atomic_bool>& cancel) {
+bool waitForPromptAnswer(QSemaphore* semaphore, QSemaphore* waiting, const std::shared_ptr<std::atomic_bool>& cancel) {
   while (!cancel->load()) {
     if (semaphore->tryAcquire(1, 5)) {
       return !cancel->load();
+    }
+    if (waiting != nullptr) {
+      waiting->release();
     }
   }
   return false;
@@ -58,7 +61,7 @@ struct ConflictOutcome {
 ConflictOutcome resolveConflictIfAny(TaskManager* self, QSemaphore* semaphore,
                                      const std::shared_ptr<std::atomic_bool>& cancel, std::atomic_int* pendingConflict,
                                      const QString& destDir, const QString& itemName, quint64 taskId,
-                                     std::atomic<quint64>* promptSerial) {
+                                     std::atomic<quint64>* promptSerial, QSemaphore* waiting) {
   ConflictOutcome outcome;
   outcome.dest_path = QDir(destDir).filePath(itemName);
   if (!FileOperationService::destinationExists(destDir, itemName)) {
@@ -67,7 +70,7 @@ ConflictOutcome resolveConflictIfAny(TaskManager* self, QSemaphore* semaphore,
   pendingConflict->store(-1);
   postConflictDetected(self, taskId, ++(*promptSerial), QFile::decodeName(operationBytes(itemName)),
                        QFile::decodeName(operationBytes(itemName)));
-  if (!waitForPromptAnswer(semaphore, cancel)) {
+  if (!waitForPromptAnswer(semaphore, waiting, cancel)) {
     outcome.action = ConflictOutcome::Action::Aborted;  // Ctrl+C while the prompt was open
     return outcome;
   }
@@ -90,7 +93,7 @@ ConflictOutcome resolveConflictIfAny(TaskManager* self, QSemaphore* semaphore,
 
 TaskSummary processCopyMoveTask(const TaskManager::Task& task, const std::shared_ptr<std::atomic_bool>& cancel,
                                 QSemaphore* semaphore, std::atomic_int* pendingConflict, TaskManager* self,
-                                QSet<QString>* affectedDirs, std::atomic<quint64>* promptSerial) {
+                                QSet<QString>* affectedDirs, std::atomic<quint64>* promptSerial, QSemaphore* waiting) {
   TaskSummary summary;
   affectedDirs->insert(task.dest_dir);
   for (const auto& source : task.sources) {
@@ -102,8 +105,8 @@ TaskSummary processCopyMoveTask(const TaskManager::Task& task, const std::shared
     postItemStarted(self, task.id, QFile::decodeName(operationBytes(itemName)));
     affectedDirs->insert(info.absolutePath());
 
-    const auto outcome =
-        resolveConflictIfAny(self, semaphore, cancel, pendingConflict, task.dest_dir, itemName, task.id, promptSerial);
+    const auto outcome = resolveConflictIfAny(self, semaphore, cancel, pendingConflict, task.dest_dir, itemName,
+                                              task.id, promptSerial, waiting);
     if (outcome.action == ConflictOutcome::Action::Aborted || outcome.action == ConflictOutcome::Action::CancelTask) {
       break;
     }
@@ -456,7 +459,7 @@ void TaskManager::runTaskOnWorker(const Task& task) {
   TaskManager* self = this;
   QMetaObject::invokeMethod(
       worker_,
-      [self, task, cancel, semaphore, pendingConflict, promptSerial] {
+      [self, task, cancel, semaphore, pendingConflict, promptSerial, waiting = prompt_wait_for_test_] {
         QSet<QString> affected;
         TaskSummary summary;
         switch (task.kind) {
@@ -470,7 +473,7 @@ void TaskManager::runTaskOnWorker(const Task& task) {
           case TaskKind::Copy:
           case TaskKind::Move:
             summary = processCopyMoveTask(task, cancel, semaphore.get(), pendingConflict.get(), self, &affected,
-                                          promptSerial.get());
+                                          promptSerial.get(), waiting);
             break;
         }
         const QStringList affectedList(affected.constBegin(), affected.constEnd());

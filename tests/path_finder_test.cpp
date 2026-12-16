@@ -8,6 +8,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QQmlApplicationEngine>
+#include <QScopeGuard>
 #include <QSemaphore>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -432,22 +433,30 @@ TEST(PathFinderModel, InvalidationDebouncesAndRejectsCancelledGeneration) {
 
 TEST(PathFinderModel, ShutdownIsAsynchronousAndDiscardsLateScanResults) {
   QSemaphore release;
-  std::atomic_bool entered = false;
+  QSemaphore entered;
+  std::atomic_bool delivered = false;
   PathFinderModel model([&](const QString& root, bool, const SearchExclusionPolicy&, const std::atomic_bool&,
                             const PathBatchReady& ready) {
-    entered.store(true);
-    release.acquire();
+    entered.release();
+    if (!release.tryAcquire(1, 5000)) {
+      return false;
+    }
     ready({{.path = root + "/obsolete.txt", .relative_path = "obsolete.txt", .directory = false}});
+    delivered.store(true);
     return true;
   });
+  auto guard = qScopeGuard([&] { release.release(); });
   model.start("/synthetic", false);
-  const bool started = QTest::qWaitFor([&] { return entered.load(); }, 5000);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return entered.tryAcquire(); }, 5000));
   QSignalSpy finished(&model, &PathFinderModel::shutdownFinished);
   model.shutdown();
   EXPECT_TRUE(finished.isEmpty());
   release.release();
-  EXPECT_TRUE(started);
+  guard.dismiss();
   ASSERT_TRUE(QTest::qWaitFor([&] { return !finished.isEmpty(); }, 5000));
+  QCoreApplication::processEvents();
+  EXPECT_TRUE(delivered.load());
+  EXPECT_EQ(finished.count(), 1);
   EXPECT_EQ(model.rowCount(), 0);
 }
 

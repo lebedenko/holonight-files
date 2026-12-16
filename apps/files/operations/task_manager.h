@@ -170,6 +170,7 @@ class TaskManager : public QObject {
 
   // Shared with the in-flight worker task; replaced for every new task.
   std::shared_ptr<std::atomic_bool> cancellation_;
+  QSemaphore* prompt_wait_for_test_ = nullptr;
   std::shared_ptr<QSemaphore> prompt_semaphore_;
   std::shared_ptr<std::atomic_int> pending_conflict_resolution_;
 

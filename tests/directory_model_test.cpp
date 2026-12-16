@@ -11,6 +11,7 @@
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QScopeGuard>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -314,13 +315,15 @@ TEST(DirectoryModel, DestructionCancelsWorkerWaitingForBatchDelivery) {
   QTemporaryDir dir(fixturePattern("cancel-bounded"));
   ASSERT_TRUE(dir.isValid());
   populateEntries(dir, 1000);
+  QSemaphore blocked;
   QElapsedTimer elapsed;
-  elapsed.start();
   {
     DirectoryModel model;
+    DirectoryModelTestAccess::batchWait(model, [&] { blocked.release(); });
     model.load(dir.path());
-    // Do not pump GUI events: the worker fills the bounded delivery queue and waits.
-    QTest::qSleep(100);
+    // A timed-out acquisition proves both slots are held without pumping GUI events.
+    ASSERT_TRUE(blocked.tryAcquire(1, 5000));
+    elapsed.start();
   }
   EXPECT_LT(elapsed.elapsed(), 1000);
 }

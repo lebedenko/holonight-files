@@ -72,6 +72,7 @@ class DirectoryModel : public QAbstractListModel, public DirectoryRoles {
  private:
   friend struct DirectoryModelTestAccess;
   // Snapshotted on the UI thread before dispatch; no public filesystem abstraction.
+  std::function<void()> batch_wait_for_test_;
   std::function<void()> before_open_for_test_;
   int read_error_after_for_test_ = -1;
   // Shared with in-flight worker tasks, so replacing it never invalidates a running call.
