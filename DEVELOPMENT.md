@@ -51,3 +51,25 @@ cross-project work uses one umbrella contract note. Keep execution logs out of G
 Filesystem namespace integration runs in a dedicated container as the calling user's
 UID with only `SYS_ADMIN`, allowing namespace creation without installing a host
 AppArmor profile. The ordinary permission tests run without that capability.
+
+## Optional local checks
+
+These tasks use separate build trees. Normal development, ASan/UBSan and container acceptance do not require any of these tools.
+
+### C++ coverage
+
+Use a matching Clang, llvm-profdata and llvm-cov on PATH and run `task test:coverage`. The task runs the portable CTest suite, merges fresh per-process profiles and reports Files production C++ under `apps/files`. It includes the application and test executables so different instantiations of the same code contribute to one report. The explicit source list excludes tests, generated Qt code and installed providers. QML is outside this metric.
+
+Read `build/coverage/coverage.txt` for the summary and `build/coverage/html/index.html` for annotated sources. Each successful run produces a local baseline. No threshold is enforced. Compare results with the same toolchain, provider versions and test lanes.
+
+### ThreadSanitizer
+
+Run `task test:tsan` with Clang and its ThreadSanitizer runtime. The `tsan` preset builds files-smoke in `build/tsan` and runs configuration isolation, lane validation and selected portable cases for task cancellation, stale text requests, directory worker destruction and finder shutdown. The lane runner checks the entire inventory before narrowing the selection. A missing case, skip, sanitizer finding or failed process fails the check. Inspect `build/tsan/Testing/Temporary/LastTest.log` for diagnostics.
+
+TSan is separate from ASan/UBSan. Installed Qt and provider binaries are normally uninstrumented. Their internal races can be invisible and their synchronization may be absent from a reported stack. Investigate reports before drawing conclusions.
+
+### Translation catalogs
+
+Install the matching Qt LinguistTools package. For an extracted package, first run `cmake --preset dev -B build/translations -DFILES_TRANSLATIONS=ON -DQt6LinguistTools_DIR=/path/to/lib/cmake/Qt6LinguistTools`. Run `task translations:update` to regenerate `translations/hn-files_en.ts` and review the diff. Run `task translations:check` to extract a fresh template under `build/translations` and compare bytes without editing the tracked file. Extraction sorts messages and omits source locations. Use the same Qt version when comparing catalogs.
+
+The English template records source strings only. Future `translations/hn-files_<locale>.ts` catalogs can be compiled with `cmake --build build/translations --target translations-compile` after configuring with either translation task. The compilation target exists only when additional catalogs are present. No translations are installed, embedded or loaded.

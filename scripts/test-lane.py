@@ -30,7 +30,13 @@ def select(inventory, names, lane):
     return selected
 
 
-def verify_report(report, selected, lane, framework):
+def focused_selection(portable, requested):
+    if not requested or len(requested) != len(set(requested)) or not set(requested) <= set(portable):
+        raise ValueError(f'Expected unique portable cases, got {requested}')
+    return requested
+
+
+def verify_report(report, selected, lane, framework, *, require_all=False):
     tree = ET.parse(report)
     cases = tree.findall('.//testcase')
     if framework == 'gtest':
@@ -39,8 +45,9 @@ def verify_report(report, selected, lane, framework):
         executed = {case.get('name', '').split('(')[0] for case in cases}
     if not set(selected) <= executed:
         raise ValueError(f'Incomplete execution: {set(selected) - executed}')
-    if lane == 'host' and any(case.find('skipped') is not None or case.get('status') == 'notrun' for case in cases):
-        raise ValueError('Required host test skipped')
+    if (lane == 'host' or require_all) and any(
+            case.find('skipped') is not None or case.get('status') == 'notrun' for case in cases):
+        raise ValueError(f'Required {lane} test skipped')
     if tree.findall('.//failure') or tree.findall('.//error'):
         raise ValueError('Failed test report')
 
@@ -50,6 +57,7 @@ def main():
     parser.add_argument('--lane', choices=['portable', 'host'], required=True)
     parser.add_argument('--inventory', type=Path, required=True)
     parser.add_argument('--framework', choices=['gtest', 'qt'], required=True)
+    parser.add_argument('--portable-case', action='append')
     parser.add_argument('--runtime', type=Path)
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -84,8 +92,12 @@ def run_lane(args, command, timeout_scale, isolated):
             names.append(suite + line.strip())
     inventory = json.loads(args.inventory.read_text())
     selected = select(inventory, names, args.lane)
+    if args.portable_case:
+        if args.lane != 'portable':
+            raise ValueError('Host acceptance must run the complete selection')
+        selected = focused_selection(selected, args.portable_case)
     print(f'{args.lane}: {len(selected)} tests; '
-          f'{len(names) - len(selected)} tests excluded (other lane)', flush=True)
+          f'{len(names) - len(selected)} tests excluded', flush=True)
     if args.lane == 'portable':
         print('Container/portable success is not isolated runtime acceptance; run task test:isolated.', flush=True)
     with tempfile.TemporaryDirectory(prefix='consumer-tests-') as temporary:
@@ -99,7 +111,7 @@ def run_lane(args, command, timeout_scale, isolated):
         result = subprocess.run(command + options, timeout=600 * timeout_scale)
         if result.returncode:
             return result.returncode
-        verify_report(report, selected, args.lane, args.framework)
+        verify_report(report, selected, args.lane, args.framework, require_all=bool(args.portable_case))
     return 0
 
 

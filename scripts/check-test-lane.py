@@ -52,6 +52,13 @@ class LaneTests(unittest.TestCase):
                 with patch.object(sys, 'argv', [ISOLATION, 'binary']), self.assertRaisesRegex(SystemExit, 'positive integer'):
                     runpy.run_path(ISOLATION)
 
+    def test_focused_selection_requires_unique_portable_cases(self):
+        portable = ['A.one', 'A.two']
+        self.assertEqual(lane.focused_selection(portable, ['A.two']), ['A.two'])
+        for cases in ([], ['A.one', 'A.one'], ['Host.only'], ['A.*']):
+            with self.assertRaises(ValueError):
+                lane.focused_selection(portable, cases)
+
     def test_exhaustive_disjoint_selection(self):
         self.assertEqual(lane.select({'portable': ['A'], 'host': ['B']}, ['A', 'B'], 'host'), ['B'])
         for inventory in ({'portable': ['A'], 'host': ['stale']},
@@ -79,6 +86,8 @@ class LaneTests(unittest.TestCase):
                 report.write_text('<testsuites>' + body + '</testsuites>')
                 with self.assertRaises(ValueError):
                     lane.verify_report(report, ['Suite.test'], 'host', 'gtest')
+                with self.assertRaises(ValueError):
+                    lane.verify_report(report, ['Suite.test'], 'portable', 'gtest', require_all=True)
             report.write_text('<testsuites><testcase classname="Suite" name="test"/></testsuites>')
             lane.verify_report(report, ['Suite.test'], 'host', 'gtest')
 

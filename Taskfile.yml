@@ -45,9 +45,9 @@ tasks:
     cmds:
     - python3 scripts/ci/container.py check {{.CLI_ARGS}}
   clean:
-    desc: Remove Files debug/release/test build directories, preserving provider installs
+    desc: Remove Files build and analysis directories, preserving provider installs
     cmds:
-    - rm -rf -- build/dev build/release build/asan
+    - rm -rf -- build/dev build/release build/asan build/coverage build/tsan build/translations
   isolated-runtime-check:
     desc: Build in a fresh CI container and verify its installed payload without networking
     cmds:
@@ -107,3 +107,27 @@ tasks:
     - python3 scripts/test-lane.py --framework gtest --inventory tests/unknown-dimensions-lanes.json --lane host --runtime '{{.TEST_RUNTIME}}' -- build/{{.PRESET}}/tests/files-unknown-dimensions
     - python3 scripts/test-lane.py --framework gtest --inventory tests/lanes.json --lane host --runtime '{{.RUNTIME}}' -- build/{{.PRESET}}/tests/files-smoke
     - python3 scripts/check-native-observer.py build/{{.PRESET}}/tests/files-native-preview-lab '{{.RUNTIME}}'
+  test:coverage:
+    desc: Run portable tests and report Files C++ coverage
+    cmds:
+    - task: build
+      vars:
+        PRESET: coverage
+    - python3 scripts/coverage-report.py
+  test:tsan:
+    desc: Run focused portable concurrency tests with ThreadSanitizer
+    cmds:
+    - task: build
+      vars:
+        PRESET: tsan
+    - ctest --preset tsan
+  translations:update:
+    desc: Refresh the Files English source catalog
+    cmds:
+    - cmake --preset dev -B build/translations -DFILES_TRANSLATIONS=ON
+    - cmake --build build/translations --target translations-update
+  translations:check:
+    desc: Check that the Files English source catalog is current
+    cmds:
+    - cmake --preset dev -B build/translations -DFILES_TRANSLATIONS=ON
+    - cmake --build build/translations --target translations-check

@@ -19,8 +19,6 @@ constexpr auto kNavigationSection = "navigation";
 constexpr auto kLastLocationKey = "last_location";
 constexpr auto kVersionKey = "version";
 
-QString tr(const char* text) { return QCoreApplication::translate("state", text); }
-
 // mkdir -p where only directories this call creates get mode 0700 (XDG: "0700").
 bool makeStateDirectory(const QString& path, QString& error) {
   const auto encoded = QFile::encodeName(path);
@@ -58,25 +56,28 @@ StateLoadResult StateStore::load(WarningSink& warnings) const {
   };
   if (!parsed.diagnostics.empty()) {
     const auto& error = parsed.diagnostics.front();
-    return ignore(error.line > 0 ? tr("line %1: %2").arg(error.line).arg(error.message) : error.message);
+    return ignore(error.line > 0
+                      ? QCoreApplication::translate("state", "line %1: %2").arg(error.line).arg(error.message)
+                      : error.message);
   }
   const auto version = parsed.document.value({}, QLatin1String(kVersionKey));
   if (version.type != TomlValue::Type::Integer || version.int_value != kVersion) {
-    return ignore(tr("unsupported state version"));
+    return ignore(QCoreApplication::translate("state", "unsupported state version"));
   }
   const auto location = parsed.document.value(QLatin1String(kNavigationSection), QLatin1String(kLastLocationKey));
   if (location.type != TomlValue::Type::String) {
-    return ignore(tr("missing or invalid [navigation] last_location"));
+    return ignore(QCoreApplication::translate("state", "missing or invalid [navigation] last_location"));
   }
   if (!QDir::isAbsolutePath(location.string_value)) {
-    return ignore(tr("last_location is not an absolute path"));  // REQ-C-007
+    return ignore(QCoreApplication::translate("state", "last_location is not an absolute path"));  // REQ-C-007
   }
   return {.last_location = QDir::cleanPath(location.string_value)};
 }
 
 bool StateStore::save(const QString& lastLocation, WarningSink& warnings) const {
   const auto fail = [&](const QString& problem) {
-    warnings.warn(QStringLiteral("%1: %2").arg(file_path_, tr("cannot save state (%1)").arg(problem)));
+    warnings.warn(QStringLiteral("%1: %2").arg(
+        file_path_, QCoreApplication::translate("state", "cannot save state (%1)").arg(problem)));
     return false;
   };
   QString error;

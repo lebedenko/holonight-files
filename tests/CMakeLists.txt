@@ -154,10 +154,24 @@ add_test(NAME consumer-test-lane COMMAND ${Python3_EXECUTABLE}
 add_test(NAME files-test-runtime-preparation COMMAND ${Python3_EXECUTABLE}
   "${PROJECT_SOURCE_DIR}/scripts/check-test-runtime.py")
 
-# Instrumented builds (the asan preset) run several times slower; scale every explicit limit.
+# Instrumented builds run several times slower; scale every explicit limit.
 set(FILES_TEST_TIMEOUT_SCALE 1 CACHE STRING "Multiplier applied to every test TIMEOUT")
 if(NOT "${FILES_TEST_TIMEOUT_SCALE}" MATCHES "^[1-9][0-9]*$")
   message(FATAL_ERROR "FILES_TEST_TIMEOUT_SCALE must be a positive integer")
+endif()
+if(FILES_TSAN_TESTS)
+  # Report each worker independently even if TSan terminates a process on its first finding.
+  foreach(_case IN ITEMS
+      TaskManager.CancelWhileBlockedOnPromptRespondsWithinAPollInterval
+      PreviewService.ClosingBlockedTextThenReopeningRejectsOldRequest
+      DirectoryModel.DestructionCancelsWorkerWaitingForBatchDelivery
+      PathFinderModel.ShutdownIsAsynchronousAndDiscardsLateScanResults)
+    add_test(NAME files-tsan-${_case} COMMAND ${Python3_EXECUTABLE} "${PROJECT_SOURCE_DIR}/scripts/test-lane.py"
+      --framework gtest --inventory "${CMAKE_CURRENT_SOURCE_DIR}/lanes.json" --lane portable
+      --portable-case "${_case}" -- $<TARGET_FILE:files-smoke>)
+    set_tests_properties(files-tsan-${_case} PROPERTIES TIMEOUT 180 ENVIRONMENT
+      "QML_IMPORT_PATH=${FILES_RUNTIME_QML_PATH};FILES_TEST_TIMEOUT_SCALE=${FILES_TEST_TIMEOUT_SCALE}")
+  endforeach()
 endif()
 set_property(TEST files-smoke files-unknown-dimensions files-smoke-config-isolation
   APPEND PROPERTY ENVIRONMENT "FILES_TEST_TIMEOUT_SCALE=${FILES_TEST_TIMEOUT_SCALE}")

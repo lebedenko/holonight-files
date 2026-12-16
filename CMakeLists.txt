@@ -94,3 +94,29 @@ add_custom_target(tidy
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
   VERBATIM
 )
+
+option(FILES_TRANSLATIONS "Enable Files catalog maintenance with Qt LinguistTools" OFF)
+if(FILES_TRANSLATIONS)
+  find_package(Qt6 6.11 REQUIRED COMPONENTS LinguistTools)
+  file(GLOB_RECURSE _translation_sources CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}"
+    "apps/files/*.cpp" "apps/files/*.h" "apps/files/*.qml")
+  set(_template "${CMAKE_SOURCE_DIR}/translations/hn-files_en.ts")
+  set(_extracted "${CMAKE_BINARY_DIR}/hn-files_en.ts")
+  add_custom_target(files-extract
+    COMMAND "${CMAKE_COMMAND}" -E rm -f "${_extracted}"
+    COMMAND Qt6::lupdate -I apps/files -I apps/files/application -I apps/files/settings
+      ${_translation_sources} -locations none -no-obsolete -sort-messages
+      -source-language en -target-language en -ts "${_extracted}"
+    COMMENT "Extracting Files source strings" WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+  add_custom_target(translations-update
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_extracted}" "${_template}"
+    DEPENDS files-extract VERBATIM)
+  add_custom_target(translations-check
+    COMMAND "${CMAKE_COMMAND}" -E compare_files "${_extracted}" "${_template}"
+    DEPENDS files-extract VERBATIM)
+  file(GLOB _catalogs CONFIGURE_DEPENDS "translations/hn-files_*.ts")
+  list(REMOVE_ITEM _catalogs "${_template}")
+  if(_catalogs)
+    qt_add_lrelease(TS_FILES ${_catalogs} LRELEASE_TARGET translations-compile EXCLUDE_FROM_ALL)
+  endif()
+endif()

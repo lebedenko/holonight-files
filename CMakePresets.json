@@ -37,6 +37,29 @@
         "CMAKE_MODULE_LINKER_FLAGS": "-fsanitize=address,undefined",
         "FILES_TEST_TIMEOUT_SCALE": "5"
       }
+    },
+    {
+      "name": "coverage",
+      "inherits": "dev",
+      "binaryDir": "${sourceDir}/build/coverage",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_CXX_FLAGS": "-fprofile-instr-generate -fcoverage-mapping",
+        "CMAKE_CXX_FLAGS_DEBUG": "-gline-tables-only",
+        "FILES_TEST_TIMEOUT_SCALE": "5"
+      }
+    },
+    {
+      "name": "tsan",
+      "inherits": "dev",
+      "binaryDir": "${sourceDir}/build/tsan",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_CXX_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer -O1",
+        "CMAKE_CXX_FLAGS_DEBUG": "-gline-tables-only",
+        "FILES_TEST_TIMEOUT_SCALE": "5",
+        "FILES_TSAN_TESTS": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -51,6 +74,17 @@
     {
       "name": "asan",
       "configurePreset": "asan"
+    },
+    {
+      "name": "coverage",
+      "configurePreset": "coverage"
+    },
+    {
+      "name": "tsan",
+      "configurePreset": "tsan",
+      "targets": [
+        "files-smoke"
+      ]
     }
   ],
   "testPresets": [
@@ -78,6 +112,24 @@
       "filter": {
         "exclude": {
           "name": "^files-memory-benchmark$"
+        }
+      }
+    },
+    {
+      "name": "coverage",
+      "inherits": "dev",
+      "configurePreset": "coverage"
+    },
+    {
+      "name": "tsan",
+      "inherits": "dev",
+      "configurePreset": "tsan",
+      "environment": {
+        "TSAN_OPTIONS": "halt_on_error=1"
+      },
+      "filter": {
+        "include": {
+          "name": "^(files-smoke-config-isolation|files-tsan-.*|consumer-test-lane)$"
         }
       }
     }
