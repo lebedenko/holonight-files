@@ -108,7 +108,7 @@ TEST(DirectoryPerformance, RenderedRowsAndInteractionWhileLoading) {
     int keys = 0;
     int previousCursor = 0;
     qreal maxScrollOffset = 0;
-    QObject::connect(&controller, &DirectoryController::changed, &controller, [&] {
+    QObject::connect(&controller, &DirectoryController::cursorChanged, &controller, [&] {
       if (postedAt >= 0 && controller.cursorRow() != previousCursor) {
         maxInput = qMax(maxInput, elapsed.nsecsElapsed() - postedAt);
         postedAt = -1;

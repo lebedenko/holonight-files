@@ -138,7 +138,6 @@ void EditingSession::listingChanged() {
     ensureSearchCurrent();
     controller_.vim_.updateSearchPositions(controller_.entryNameAt(controller_.navigation_.cursor_.index()));
   }
-  emit controller_.changed();
 }
 void EditingSession::ensureSearchCurrent() {
   if (search_revision_ == listing_revision_) {

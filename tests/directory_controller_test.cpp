@@ -45,6 +45,59 @@ bool quickLookReady(DirectoryController& controller) {
 }
 }  // namespace
 
+TEST(DirectoryController, NotificationsFollowObservableChanges) {
+  QTemporaryDir dir(fixturePattern("ctrl-notifications"));
+  ASSERT_TRUE(dir.isValid());
+  writeFile(dir, "a.txt");
+  writeFile(dir, "b.txt");
+  DirectoryController controller;
+  QSignalSpy location(&controller, &DirectoryController::locationChanged);
+  QSignalSpy history(&controller, &DirectoryController::historyChanged);
+  QSignalSpy state(&controller, &DirectoryController::directoryStateChanged);
+  controller.open(dir.path());
+  ASSERT_TRUE(settled(controller));
+  ASSERT_TRUE(previewSettled(controller));
+  EXPECT_EQ(location.count(), 1);
+  EXPECT_EQ(state.count(), 2);
+  QSignalSpy cursor(&controller, &DirectoryController::cursorChanged);
+  QSignalSpy preview(controller.preview(), &PreviewService::selectionChanged);
+  QSignalSpy status(&controller, &DirectoryController::statusMessageChanged);
+  QSignalSpy interaction(&controller, &DirectoryController::interactionChanged);
+  QSignalSpy finder(&controller, &DirectoryController::finderOpenChanged);
+  QSignalSpy columns(&controller, &DirectoryController::gridColumnsChanged);
+  QSignalSpy overlay(&controller, &DirectoryController::quickLookOpenChanged);
+  controller.copyCursorPath();
+  controller.copyCursorPath();
+  controller.setGridDimensions(3, 10);
+  controller.setGridDimensions(3, 11);
+  ASSERT_TRUE(controller.setProperty("finderOpen", true));
+  controller.setFinderOpen(true);
+  EXPECT_FALSE(controller.historyNavigationEnabled());
+  controller.setFinderOpen(false);
+  EXPECT_EQ(status.count(), 1);
+  EXPECT_EQ(columns.count(), 1);
+  EXPECT_EQ(finder.count(), 2);
+  EXPECT_EQ(interaction.count(), 2);
+  EXPECT_TRUE(cursor.isEmpty());
+  EXPECT_TRUE(preview.isEmpty());
+  ASSERT_TRUE(controller.handleKey("j"));
+  ASSERT_TRUE(controller.handleKey("j"));
+  EXPECT_EQ(cursor.count(), 1);
+  EXPECT_FALSE(preview.isEmpty());
+  ASSERT_TRUE(quickLookReady(controller));
+  ASSERT_TRUE(controller.handleKey(" "));
+  ASSERT_TRUE(controller.handleKey("Escape"));
+  EXPECT_EQ(overlay.count(), 2);
+  EXPECT_EQ(interaction.count(), 4);
+  EXPECT_EQ(location.count(), 1);
+  EXPECT_EQ(state.count(), 2);
+  EXPECT_TRUE(history.isEmpty());
+  controller.shutdown();
+  controller.shutdown();
+  EXPECT_EQ(interaction.count(), 5);
+  EXPECT_FALSE(controller.transfersEnabled());
+}
+
 TEST(DirectoryController, JAndKMoveTheCursorByOneAndClampAtBoundaries) {
   QTemporaryDir dir(fixturePattern("ctrl-jk"));
   ASSERT_TRUE(dir.isValid());
@@ -444,7 +497,7 @@ TEST(DirectoryController, QuickLookLineMovementClampsAndDoesNotEmitListingChange
   ASSERT_TRUE(quickLookReady(controller));
   ASSERT_TRUE(controller.handleKey(" "));
   ASSERT_TRUE(QTest::qWaitFor([&] { return !controller.preview()->quickLookBusy(); }));
-  QSignalSpy changed(&controller, &DirectoryController::changed);
+  QSignalSpy changed(&controller, &DirectoryController::cursorChanged);
   for (int i = 0; i < 5; ++i) {
     EXPECT_TRUE(controller.handleKey("k"));
   }
@@ -1565,7 +1618,7 @@ TEST(DirectoryController, BackSkipsMissingEntriesAndReportsSkippedStatusMessage)
   EXPECT_TRUE(controller.statusMessage().startsWith("Skipped missing:"));
   EXPECT_TRUE(controller.statusMessage().contains(fixture.b));
   EXPECT_TRUE(controller.statusMessage().contains(fixture.c));
-  EXPECT_GE(navigated.count(), 1);
+  EXPECT_EQ(navigated.count(), 1);
 
   controller.navigateHistoryForward();
   ASSERT_TRUE(settled(controller));
@@ -1583,7 +1636,13 @@ TEST(DirectoryController, AllEntriesMissingInDirectionShowsStatusAndDoesNotNavig
   ASSERT_TRUE(QDir(fixture.a).removeRecursively());
   EXPECT_TRUE(controller.canGoBack());  // index-only until a traversal prunes it (REQ-F-028)
   QSignalSpy navigated(&controller, &DirectoryController::navigated);
+  QSignalSpy history(&controller, &DirectoryController::historyChanged);
+  QSignalSpy location(&controller, &DirectoryController::locationChanged);
+  QSignalSpy status(&controller, &DirectoryController::statusMessageChanged);
   controller.navigateHistoryBack();
+  EXPECT_EQ(history.count(), 1);
+  EXPECT_EQ(status.count(), 1);
+  EXPECT_TRUE(location.isEmpty());
   EXPECT_EQ(navigated.count(), 0);
   EXPECT_EQ(controller.currentPath(), fixture.b);
   EXPECT_EQ(controller.cursorRow(), 1);

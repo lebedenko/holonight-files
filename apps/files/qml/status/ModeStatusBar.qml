@@ -115,7 +115,7 @@ RowLayout {
         text: root.controller.vim.searchQuery
 
         Connections {
-            target: root.controller
+            target: root.controller.vim
             function onChanged(): void {
                 if (searchField.visible)
                     searchField.forceActiveFocus();

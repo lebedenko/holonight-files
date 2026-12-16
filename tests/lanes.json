@@ -80,6 +80,7 @@
     "DirectoryController.NavigationBetweenActivationAndResolutionSuppressesBookmarkSideEffect",
     "DirectoryController.NavigationCancelsAllModesAndClearsChordsAndSearch",
     "DirectoryController.NavigationDuringRestoreValidationWins",
+    "DirectoryController.NotificationsFollowObservableChanges",
     "DirectoryController.NumericPrefixAppliesAsMotionCount",
     "DirectoryController.OAboveThePlaceholderPlacesItImmediatelyBeforeTheCursor",
     "DirectoryController.OCreatesADirectoryWhenTheCommittedNameEndsWithASlash",

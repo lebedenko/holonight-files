@@ -37,7 +37,14 @@ NativePreviewObserver::NativePreviewObserver(DirectoryController& controller, QE
   write({{"event", "start"}, {"qt", qVersion()}, {"platform", QGuiApplication::platformName()}});
   PreviewServiceTestAccess::beforeFullDecode(*controller_.preview(), [counter = attempts_] { ++*counter; });
   connect(controller_.preview(), &PreviewService::changed, this, [this] { snapshot("preview"); });
-  connect(&controller_, &DirectoryController::changed, this, [this] { snapshot("controller"); });
+  for (auto signal : {
+           &DirectoryController::cursorChanged,
+           &DirectoryController::directoryStateChanged,
+           &DirectoryController::quickLookOpenChanged,
+           &DirectoryController::locationChanged,
+       }) {
+    connect(&controller_, signal, this, [this] { snapshot("controller"); });
+  }
   connect(qApp, &QCoreApplication::aboutToQuit, this, [this] {
     snapshot("quit");
     write({{"event", "end"}});
@@ -68,12 +75,13 @@ NativePreviewObserver::NativePreviewObserver(DirectoryController& controller, QE
         }
       });
       auto advanceConnection = std::make_shared<QMetaObject::Connection>();
-      *advanceConnection = connect(&controller_, &DirectoryController::changed, this, [this, advanceConnection] {
-        if (!controller_.scanning() && controller_.listing()->rowCount() > 1 && controller_.cursorRow() == 0) {
-          QObject::disconnect(*advanceConnection);
-          controller_.handleKey("j");
-        }
-      });
+      *advanceConnection =
+          connect(&controller_, &DirectoryController::directoryStateChanged, this, [this, advanceConnection] {
+            if (!controller_.scanning() && controller_.listing()->rowCount() > 1 && controller_.cursorRow() == 0) {
+              QObject::disconnect(*advanceConnection);
+              controller_.handleKey("j");
+            }
+          });
     }
   }
 }

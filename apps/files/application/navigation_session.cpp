@@ -23,20 +23,25 @@ void NavigationSession::openInternal(const QString& requestedPath, const QString
   }
   ++navigation_serial_;
   controller_.resetForNavigation();
+  const bool moved = current_path_ != path;
   current_path_ = path;
+  controller_.breadcrumbs_.setPath(QFile::encodeName(path));
   controller_.devices_->navigationChanged(path);
-  controller_.status_message_ = fallbackReason;
+  controller_.setStatusMessage(fallbackReason);
   cursor_.clear();
   // Every navigation replaces whatever restore a superseded one was still waiting on (REQ-F-016).
   awaiting_initial_load_ = false;
   pending_restore_name_ = restoreName;
   model_.load(path);
-  // Armed only after load() returns: its synchronous reset emits controller_.changed() against an empty
+  // Armed only after load() returns: its synchronous reset emits model changes against an empty
   // listing, which must not count as the load settling.
   awaiting_initial_load_ = true;
   watcher_.addPath(path);
+  controller_.updateHistory();
+  if (moved) {
+    emit controller_.locationChanged();
+  }
   emit controller_.navigated();
-  emit controller_.changed();
 }
 QString NavigationSession::outgoingCursorName() const {
   // A listing that never settled has no trustworthy row to come back to (REQ-F-039).
@@ -61,8 +66,8 @@ void NavigationSession::traverseHistory(int direction, int count) {
   if (result.moved) {
     openInternal(result.target_path, skipped, result.restore_name, /*recordHistory=*/false);
   } else if (!skipped.isEmpty()) {
-    controller_.status_message_ = skipped;
-    emit controller_.changed();
+    controller_.updateHistory();
+    controller_.setStatusMessage(skipped);
   }
 }
 void NavigationSession::cancelPendingRestore() {
@@ -70,7 +75,7 @@ void NavigationSession::cancelPendingRestore() {
   pending_restore_name_.clear();
 }
 void NavigationSession::maybeApplyPendingRestore() {
-  // Watcher refreshes also settle through controller_.changed(), but by then the flag is already cleared
+  // Watcher refreshes also settle through model changes, but by then the flag is already cleared
   // (REQ-F-017).
   if (!awaiting_initial_load_ || model_.scanning()) {
     return;
@@ -133,7 +138,7 @@ void NavigationSession::setCursorRow(qint64 row) {
   cursor_.setIndex(row);
   controller_.vim_.selection()->move(cursor_.index());
   controller_.vim_.updateSearchPositions(entryNameAt(cursor_.index()));
-  emit controller_.changed();
+  controller_.updateCursor();
 }
 void NavigationSession::clampCursorRow() {
   const int last = proxy_.rowCount() - 1;
@@ -172,8 +177,7 @@ void NavigationSession::handleBookmarkRecheckResolved(quint64 placeId, const QSt
   if (available) {
     controller_.open(path);
   } else {
-    controller_.status_message_ = DirectoryController::tr("Location is currently unavailable");
-    emit controller_.changed();
+    controller_.setStatusMessage(DirectoryController::tr("Location is currently unavailable"));
   }
 }
 void NavigationSession::openRestoreCandidate(const QString& path) {

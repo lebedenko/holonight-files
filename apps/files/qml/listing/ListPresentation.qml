@@ -19,7 +19,6 @@ Item {
         listView.forceActiveFocus(Qt.TabFocusReason);
     }
 
-    property bool previousQuickLookOpen: false
     Item {
         id: dragProxy
         Drag.dragType: Drag.Automatic
@@ -194,15 +193,17 @@ Item {
             Connections {
                 target: root.controller
                 function onNavigated(): void {
-                    // j/k inside Quick Look also reach a new file; focus must stay in the modal popup.
                     if (!root.controller.quickLookOpen)
                         listView.forceActiveFocus();
                 }
-                function onChanged(): void {
-                    if (root.previousQuickLookOpen && !root.controller.quickLookOpen)
+                function onQuickLookOpenChanged(): void {
+                    if (!root.controller.quickLookOpen)
                         listView.forceActiveFocus();
-                    root.previousQuickLookOpen = root.controller.quickLookOpen;
-
+                }
+            }
+            Connections {
+                target: root.controller.vim
+                function onChanged(): void {
                     const mode = root.controller.vim.currentMode;
                     if (root.previousMode !== mode && (mode === VimModeController.Normal || mode === VimModeController.Mark || mode === VimModeController.Visual)) {
                         listView.forceActiveFocus();
@@ -241,6 +242,9 @@ Item {
                 readonly property color typeColor: delegate.isSymlink ? HoloniightPalette.textSecondary : HoloniightPalette.textPrimary
 
                 objectName: "directoryEntryDelegate"
+                // A newly inserted first row can receive view focus after the editor becomes visible.
+                onActiveFocusChanged: if (activeFocus && editingThis && !inlineEditor.activeFocus)
+                    inlineEditor.forceActiveFocus()
                 focusPolicy: Qt.NoFocus
                 width: listView.width
                 // The gutter sits flush at the row's left edge; the selection background spans the whole

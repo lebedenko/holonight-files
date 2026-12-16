@@ -8,9 +8,7 @@ void PreviewSelection::syncPreviewTarget() {
   if (controller_.navigation_.cursor_.index() < 0 ||
       controller_.navigation_.cursor_.index() >= controller_.navigation_.proxy_.rowCount()) {
     if (quick_look_open_) {
-      quick_look_open_ = false;
-      controller_.preview_.setQuickLookActive(false);
-      emit controller_.changed();
+      controller_.setQuickLookOpen(false);
     }
     if (!preview_target_path_.isEmpty()) {
       preview_target_path_.clear();
@@ -24,9 +22,7 @@ void PreviewSelection::syncPreviewTarget() {
   if (quick_look_open_ && path != preview_target_path_) {
     // Quick Look is pinned to one file. Keys can no longer move the cursor while it is open, so a different
     // entry under the cursor means the listing shifted externally; close rather than retarget the overlay.
-    quick_look_open_ = false;
-    controller_.preview_.setQuickLookActive(false);
-    emit controller_.changed();
+    controller_.setQuickLookOpen(false);
   }
   if (path != preview_target_path_) {
     const auto files = controller_.navigation_.watcher_.files();

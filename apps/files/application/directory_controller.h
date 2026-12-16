@@ -36,14 +36,14 @@
 // selection, command parsing and lifecycle state; invokables retain the application contract.
 class DirectoryController : public QObject {
   Q_OBJECT
-  Q_PROPERTY(QStringList breadcrumbLabels READ breadcrumbLabels NOTIFY changed)
-  Q_PROPERTY(QString currentPath READ currentPath NOTIFY changed)
+  Q_PROPERTY(QStringList breadcrumbLabels READ breadcrumbLabels NOTIFY locationChanged)
+  Q_PROPERTY(QString currentPath READ currentPath NOTIFY locationChanged)
   // Footer text: path of the row under the cursor (falls back to currentPath), with $HOME shown as ~.
-  Q_PROPERTY(QString cursorPath READ cursorPath NOTIFY changed)
-  Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY changed)
-  Q_PROPERTY(QString directoryError READ directoryError NOTIFY changed)
-  Q_PROPERTY(bool scanning READ scanning NOTIFY changed)
-  Q_PROPERTY(int cursorRow READ cursorRow NOTIFY changed)
+  Q_PROPERTY(QString cursorPath READ cursorPath NOTIFY cursorChanged)
+  Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
+  Q_PROPERTY(QString directoryError READ directoryError NOTIFY directoryStateChanged)
+  Q_PROPERTY(bool scanning READ scanning NOTIFY directoryStateChanged)
+  Q_PROPERTY(int cursorRow READ cursorRow NOTIFY cursorChanged)
   Q_PROPERTY(FilesDirectoryProxyModel* listing READ listing CONSTANT)
   Q_PROPERTY(PlacesModel* places READ places CONSTANT)
   Q_PROPERTY(PathFinderModel* finder READ finder CONSTANT)
@@ -51,21 +51,21 @@ class DirectoryController : public QObject {
   Q_PROPERTY(SidebarNavigator* sidebarNavigator READ sidebarNavigator CONSTANT)
   // Sidebar rows may be activated or removed: Normal mode, no task prompt, no Quick Look
   // (device-actions REQ-F-023). One definition for Places, Devices and the sidebar's keys.
-  Q_PROPERTY(bool sidebarActivationEnabled READ sidebarActivationEnabled NOTIFY changed)
+  Q_PROPERTY(bool sidebarActivationEnabled READ sidebarActivationEnabled NOTIFY interactionChanged)
   Q_PROPERTY(PreviewService* preview READ preview CONSTANT)
   Q_PROPERTY(VimModeController* vim READ vim CONSTANT)
   Q_PROPERTY(HolonightFileBrowser::SelectionSession* selection READ selection CONSTANT)
-  Q_PROPERTY(bool trashView READ trashView NOTIFY changed)
+  Q_PROPERTY(bool trashView READ trashView NOTIFY locationChanged)
   Q_PROPERTY(TaskManager* tasks READ tasks CONSTANT)
-  Q_PROPERTY(bool quickLookOpen READ quickLookOpen NOTIFY changed)
-  Q_PROPERTY(bool historyNavigationEnabled READ historyNavigationEnabled NOTIFY changed)
-  Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY changed)
-  Q_PROPERTY(bool canGoForward READ canGoForward NOTIFY changed)
-  Q_PROPERTY(bool transfersEnabled READ transfersEnabled NOTIFY changed)
+  Q_PROPERTY(bool quickLookOpen READ quickLookOpen NOTIFY quickLookOpenChanged)
+  Q_PROPERTY(bool historyNavigationEnabled READ historyNavigationEnabled NOTIFY interactionChanged)
+  Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY historyChanged)
+  Q_PROPERTY(bool canGoForward READ canGoForward NOTIFY historyChanged)
+  Q_PROPERTY(bool transfersEnabled READ transfersEnabled NOTIFY interactionChanged)
   Q_PROPERTY(bool iconView READ iconView NOTIFY iconViewChanged)
-  Q_PROPERTY(bool canGoUp READ canGoUp NOTIFY changed)
-  Q_PROPERTY(int gridColumns READ gridColumns NOTIFY changed)
-  Q_PROPERTY(bool finderOpen MEMBER finder_open_ NOTIFY changed)
+  Q_PROPERTY(bool canGoUp READ canGoUp NOTIFY locationChanged)
+  Q_PROPERTY(int gridColumns READ gridColumns NOTIFY gridColumnsChanged)
+  Q_PROPERTY(bool finderOpen READ finderOpen WRITE setFinderOpen NOTIFY finderOpenChanged)
  public:
   explicit DirectoryController(QObject* parent = nullptr);
   explicit DirectoryController(HolonightFileBrowser::ImageRuntimeOptions runtime, QObject* parent = nullptr);
@@ -90,6 +90,8 @@ class DirectoryController : public QObject {
   VimModeController* vim() { return &vim_; }
   TaskManager* tasks() { return &tasks_; }
   [[nodiscard]] bool quickLookOpen() const { return preview_selection_.quick_look_open_; }
+  [[nodiscard]] bool finderOpen() const { return finder_open_; }
+  void setFinderOpen(bool open);
   [[nodiscard]] bool historyNavigationEnabled() const;
   [[nodiscard]] bool canGoBack() const { return trash_view_ || navigation_.jump_list_.canGoBack(); }
   [[nodiscard]] bool canGoForward() const { return !trash_view_ && navigation_.jump_list_.canGoForward(); }
@@ -156,7 +158,15 @@ class DirectoryController : public QObject {
 
  signals:
   void iconViewChanged();
-  void changed();
+  void locationChanged();
+  void historyChanged();
+  void cursorChanged();
+  void directoryStateChanged();
+  void statusMessageChanged();
+  void interactionChanged();
+  void quickLookOpenChanged();
+  void finderOpenChanged();
+  void gridColumnsChanged();
   void navigated();
   void finderRequested(bool directoriesOnly);
   void shutdownFinished();
@@ -168,6 +178,13 @@ class DirectoryController : public QObject {
   friend class SessionLifecycle;
   friend struct DirectoryControllerTestAccess;
 
+  void setStatusMessage(const QString& message);
+  void setTrashView(bool active);
+  void setQuickLookOpen(bool open);
+  void updateHistory();
+  void updateInteraction();
+  void updateDirectoryState();
+  void updateCursor(bool listingChanged = false);
   void resetForNavigation();
   // restoreName is the entry the cursor lands on once the new listing settles; empty means row 0.
   // recordHistory is false only for history traversal, which has already moved the jump list.
@@ -209,6 +226,16 @@ class DirectoryController : public QObject {
   bool trash_view_ = false;
   ClipboardRegister register_;
 
+  // Last published values for derived properties with multiple independent inputs.
+  bool back_available_ = false;
+  bool forward_available_ = false;
+  bool sidebar_enabled_ = true;
+  bool history_enabled_ = true;
+  bool transfers_enabled_ = true;
+  bool scanning_ = false;
+  QString directory_error_;
+  int cursor_row_ = 0;
+  QString cursor_path_;
   bool finder_open_ = false;
   QString status_message_;
   int viewport_rows_ = 20;

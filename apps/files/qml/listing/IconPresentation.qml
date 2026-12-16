@@ -9,7 +9,6 @@ import Holonight.FileBrowser as Browser
 Item {
     id: root
     required property DirectoryController controller
-    property bool previousQuickLookOpen: false
     property int previousMode: VimModeController.Normal
     ListingKeys {
         id: listingKeys
@@ -52,15 +51,17 @@ Item {
         Connections {
             target: root.controller
             function onNavigated(): void {
-                // j/k inside Quick Look also reach a new file; focus must stay in the modal popup.
                 if (!root.controller.quickLookOpen)
                     listView.forceActiveFocus();
             }
-            function onChanged(): void {
-                if (root.previousQuickLookOpen && !root.controller.quickLookOpen)
+            function onQuickLookOpenChanged(): void {
+                if (!root.controller.quickLookOpen)
                     listView.forceActiveFocus();
-                root.previousQuickLookOpen = root.controller.quickLookOpen;
-
+            }
+        }
+        Connections {
+            target: root.controller.vim
+            function onChanged(): void {
                 const mode = root.controller.vim.currentMode;
                 if (root.previousMode !== mode && (mode === VimModeController.Normal || mode === VimModeController.Mark || mode === VimModeController.Visual)) {
                     listView.forceActiveFocus();
@@ -169,6 +170,9 @@ Item {
                 readonly property bool statFailed: cell.statFailed
                 readonly property bool editingThis: root.controller.vim.currentMode === VimModeController.Insert && root.controller.vim.editingRow === index
                 objectName: "directoryIconDelegate"
+                // A newly inserted first row can receive view focus after the editor becomes visible.
+                onActiveFocusChanged: if (activeFocus && editingThis && !inlineEditor.activeFocus)
+                    inlineEditor.forceActiveFocus()
                 focusPolicy: Qt.NoFocus
                 Accessible.name: name
                 x: 4

@@ -47,17 +47,10 @@ DirectoryController::DirectoryController(HoloNight::System::StorageController* s
       preview_({.directory = std::move(runtime.directory), .enableAvifAndHeif = true}) {
   connect(&input_preferences_, &Holonight::InputPreferences::profileChanged, this,
           &DirectoryController::resetNavigationInput);
-  connect(this, &DirectoryController::navigated, this,
-          [this] { breadcrumbs_.setPath(QFile::encodeName(currentPath())); });
   connect(devices_, &DevicesModel::openRequested, this, [this](const QString& path) { open(path); });
-  connect(devices_, &DevicesModel::operationFailed, this, [this](const QString& message) {
-    status_message_ = message;
-    emit changed();
-  });
+  connect(devices_, &DevicesModel::operationFailed, this, &DirectoryController::setStatusMessage);
   connect(devices_, &DevicesModel::recoveryRequested, this,
           [this] { open(QDir::homePath(), tr("Storage was unmounted or disconnected. Returned to Home.")); });
-  connect(this, &DirectoryController::changed, this,
-          [this] { devices_->setInteractionEnabled(sidebarActivationEnabled()); });
   QCoreApplication::instance()->installEventFilter(&window_events_);
   navigation_.proxy_.setSourceModel(&navigation_.model_);
   navigation_.model_.setPlaceIcons(places_.placeIcons());
@@ -65,7 +58,7 @@ DirectoryController::DirectoryController(HoloNight::System::StorageController* s
   // not yet been restored.
   connect(&navigation_.model_, &DirectoryModel::changed, this, &DirectoryController::maybeApplyPendingRestore);
   connect(&navigation_.model_, &DirectoryModel::changed, this, &DirectoryController::syncSelection);
-  connect(&navigation_.model_, &DirectoryModel::changed, this, &DirectoryController::changed);
+  connect(&navigation_.model_, &DirectoryModel::changed, this, &DirectoryController::updateDirectoryState);
   connect(&navigation_.model_, &DirectoryModel::shutdownFinished, this,
           [this] { lifecycle_.workerFinished(&navigation_.model_); });
   connect(&navigation_.model_, &DirectoryModel::locationResolved, devices_, &DevicesModel::resolvedLocation);
@@ -77,23 +70,20 @@ DirectoryController::DirectoryController(HoloNight::System::StorageController* s
           });
   connect(&finder_, &PathFinderModel::shutdownFinished, this, [this] { lifecycle_.workerFinished(&finder_); });
   connect(&preview_, &PreviewService::shutdownFinished, this, [this] { lifecycle_.workerFinished(&preview_); });
-  connect(&vim_, &VimModeController::changed, this, &DirectoryController::changed);
+  connect(&vim_, &VimModeController::changed, this, &DirectoryController::updateInteraction);
   connect(&tasks_, &TaskManager::changed, this, [this] {
     if (tasks_.hasPrompt()) {
       commands_.reset();
+      setQuickLookOpen(false);
     }
-    if (tasks_.hasPrompt() && preview_selection_.quick_look_open_) {
-      preview_selection_.quick_look_open_ = false;
-      preview_.setQuickLookActive(false);
-    }
-    emit changed();
+    updateInteraction();
   });
   connect(&tasks_, &TaskManager::shutdownFinished, this, [this] { lifecycle_.workerFinished(&tasks_); });
   connect(&tasks_, &TaskManager::taskFinished, this, [this](const QStringList& affectedDirs) {
     // Renders through the same normalStatusLabel/statusMessage channel open()'s fallbackReason
     // already uses (REQ-F-034/035) — no new ModeStatusBar branch needed for the summary itself.
     finder_.invalidatePaths(affectedDirs);
-    status_message_ = tasks_.lastSummaryText();
+    setStatusMessage(tasks_.lastSummaryText());
     devices_->refreshCapacity();  // A copy or delete just changed free space somewhere.
     // In addition to (not instead of) the existing QFileSystemWatcher-driven refresh, so the
     // listing updates deterministically right after a paste/trash rather than only whenever the
@@ -102,10 +92,6 @@ DirectoryController::DirectoryController(HoloNight::System::StorageController* s
       navigation_.model_.refresh();
     }
   });
-  // changed() already fires on every cursor move, batch flush, watcher-driven refresh, and
-  // toggle; syncPreviewTarget() guards on the resolved path so it's cheap when nothing
-  // preview-relevant actually changed.
-  connect(this, &DirectoryController::changed, this, &DirectoryController::syncPreviewTarget);
   connect(&navigation_.proxy_, &QAbstractItemModel::rowsInserted, this, &DirectoryController::listingChanged);
   connect(&navigation_.proxy_, &QAbstractItemModel::rowsRemoved, this, &DirectoryController::listingChanged);
   connect(&navigation_.proxy_, &QAbstractItemModel::modelReset, this, &DirectoryController::listingChanged);
@@ -114,22 +100,95 @@ DirectoryController::DirectoryController(HoloNight::System::StorageController* s
   connect(&navigation_.watcher_, &QFileSystemWatcher::directoryChanged, this, [this](const QString& path) {
     finder_.invalidatePaths({path});
     ++preview_selection_.preview_revision_;
+    syncPreviewTarget();
     navigation_.model_.refresh();
   });
   connect(&navigation_.watcher_, &QFileSystemWatcher::fileChanged, this, [this](const QString& path) {
     finder_.invalidatePaths({path});
     ++preview_selection_.preview_revision_;
+    syncPreviewTarget();
     navigation_.model_.refresh();
   });
+}
+void DirectoryController::setStatusMessage(const QString& message) {
+  if (status_message_ != message) {
+    status_message_ = message;
+    emit statusMessageChanged();
+  }
+}
+void DirectoryController::setFinderOpen(bool open) {
+  if (finder_open_ != open) {
+    finder_open_ = open;
+    updateInteraction();
+    emit finderOpenChanged();
+  }
+}
+void DirectoryController::setTrashView(bool active) {
+  if (trash_view_ != active) {
+    trash_view_ = active;
+    updateHistory();
+    updateInteraction();
+    emit locationChanged();
+  }
+}
+void DirectoryController::setQuickLookOpen(bool open) {
+  if (quickLookOpen() != open) {
+    preview_selection_.quick_look_open_ = open;
+    preview_.setQuickLookActive(open);
+    updateInteraction();
+    emit quickLookOpenChanged();
+  }
+}
+void DirectoryController::updateHistory() {
+  if (back_available_ != canGoBack() || forward_available_ != canGoForward()) {
+    back_available_ = canGoBack();
+    forward_available_ = canGoForward();
+    emit historyChanged();
+  }
+}
+void DirectoryController::updateInteraction() {
+  const bool sidebar = sidebarActivationEnabled();
+  const bool history = historyNavigationEnabled();
+  const bool transfers = transfersEnabled();
+  const bool sidebarChanged = sidebar_enabled_ != sidebar;
+  if (sidebarChanged || history_enabled_ != history || transfers_enabled_ != transfers) {
+    sidebar_enabled_ = sidebar;
+    history_enabled_ = history;
+    transfers_enabled_ = transfers;
+    if (sidebarChanged) {
+      devices_->setInteractionEnabled(sidebar);
+    }
+    emit interactionChanged();
+  }
+}
+void DirectoryController::updateDirectoryState() {
+  if (scanning_ != scanning() || directory_error_ != directoryError()) {
+    scanning_ = scanning();
+    directory_error_ = directoryError();
+    updateCursor();
+    updateInteraction();
+    emit directoryStateChanged();
+  }
+}
+void DirectoryController::updateCursor(bool listingChanged) {
+  const auto path = cursorPath();
+  const bool moved = cursor_row_ != cursorRow() || cursor_path_ != path;
+  cursor_row_ = cursorRow();
+  cursor_path_ = path;
+  if (moved || listingChanged) {
+    syncPreviewTarget();
+  }
+  if (moved) {
+    emit cursorChanged();
+  }
 }
 bool DirectoryController::sidebarActivationEnabled() const {
   return vim_.currentMode() == VimModeController::Mode::Normal && !tasks_.hasPrompt() && !quickLookOpen();
 }
 void DirectoryController::open(const QString& path, const QString& fallbackReason) {
   if (path == QStringLiteral("trash:/")) {
-    trash_view_ = true;
+    setTrashView(true);
     tasks_.scanTrash();
-    emit changed();
     return;
   }
   openInternal(path, fallbackReason, /*restoreName=*/{}, /*recordHistory=*/true);
@@ -163,8 +222,7 @@ bool DirectoryController::acceptFinderResult(int row) {
 void DirectoryController::openInternal(const QString& requestedPath, const QString& fallbackReason,
                                        const QString& restoreName, bool recordHistory) {
   if (trash_view_) {
-    trash_view_ = false;
-    emit changed();
+    setTrashView(false);
   }
   navigation_.openInternal(requestedPath, fallbackReason, restoreName, recordHistory);
 }
@@ -190,14 +248,14 @@ void DirectoryController::setIconView(bool icons) {
   ++editing_.listing_revision_;
   vim_.updateSearchPositions(entryNameAt(cursorRow()));
   emit iconViewChanged();
-  emit changed();
+  updateCursor();
 }
 void DirectoryController::setGridDimensions(int columns, int rows) {
   const int width = qMax(1, columns);
   viewport_rows_ = qMax(1, rows);
   if (grid_columns_ != width) {
     grid_columns_ = width;
-    emit changed();
+    emit gridColumnsChanged();
   }
 }
 void DirectoryController::selectEntry(int row, int modifiers) {
@@ -224,8 +282,7 @@ void DirectoryController::navigateHistoryBack() { traverseHistory(-1, takeCount(
 void DirectoryController::navigateHistoryForward() { traverseHistory(1, takeCount()); }
 void DirectoryController::traverseHistory(int direction, int count) {
   if (trash_view_ && direction < 0 && historyNavigationEnabled()) {
-    trash_view_ = false;
-    emit changed();
+    setTrashView(false);
     return;
   }
   if (!trash_view_) {
@@ -267,8 +324,7 @@ void DirectoryController::copyCursorPath() {
   if (auto* clipboard = QGuiApplication::clipboard(); clipboard != nullptr) {
     clipboard->setText(path);
   }
-  status_message_ = tr("Copied path: %1").arg(path);
-  emit changed();
+  setStatusMessage(tr("Copied path: %1").arg(path));
 }
 QString DirectoryController::cursorPath() const {
   QString path = navigation_.current_path_;
@@ -377,6 +433,7 @@ void DirectoryController::syncSelection() {
 void DirectoryController::listingChanged() {
   syncSelection();
   editing_.listingChanged();
+  updateCursor(true);
 }
 void DirectoryController::ensureSearchCurrent() { editing_.ensureSearchCurrent(); }
 void DirectoryController::updateSearchQuery(const QString& query) { editing_.updateSearchQuery(query); }
@@ -390,8 +447,7 @@ void DirectoryController::resetForNavigation() {
   vim_.resetSearch();
   editing_.pre_search_name_.clear();
   commands_.reset();
-  preview_selection_.quick_look_open_ = false;
-  preview_.setQuickLookActive(false);
+  setQuickLookOpen(false);
   ++editing_.listing_revision_;
 }
 void DirectoryController::syncPreviewTarget() { preview_selection_.syncPreviewTarget(); }
@@ -474,12 +530,10 @@ void DirectoryController::execute(const FileCommand& command) {
       break;
     case Kind::ToggleQuickLook:
     case Kind::CloseQuickLook:
-      preview_selection_.quick_look_open_ = command.kind == Kind::ToggleQuickLook && !quickLookOpen();
-      preview_.setQuickLookActive(quickLookOpen());
-      emit changed();
+      setQuickLookOpen(command.kind == Kind::ToggleQuickLook && !quickLookOpen());
       break;
     case Kind::MoveQuickLookLine:
-      // Only the viewer's current line moves; the listing did not change, so no changed() and no retarget.
+      // Only the viewer's current line moves; the listing did not change, so keep the same target.
       preview_.moveCurrentLine(command.count);
       break;
     case Kind::SwapVisualEnd: {
