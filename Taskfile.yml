@@ -121,6 +121,13 @@ tasks:
       vars:
         PRESET: tsan
     - ctest --preset tsan
+  test:tsan:diagnose:
+    desc: Collect complete per-case ThreadSanitizer reports and fail on findings
+    cmds:
+    - task: build
+      vars:
+        PRESET: tsan
+    - python3 scripts/diagnose-tsan.py
   translations:update:
     desc: Refresh the Files English source catalog
     cmds:

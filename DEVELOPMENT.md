@@ -64,9 +64,40 @@ Read `build/coverage/coverage.txt` for the summary and `build/coverage/html/inde
 
 ### ThreadSanitizer
 
-Run `task test:tsan` with Clang and its ThreadSanitizer runtime. The `tsan` preset builds files-smoke in `build/tsan` and runs configuration isolation, lane validation and selected portable cases for task cancellation, stale text requests, directory worker destruction and finder shutdown. The lane runner checks the entire inventory before narrowing the selection. A missing case, skip, sanitizer finding or failed process fails the check. Inspect `build/tsan/Testing/Temporary/LastTest.log` for diagnostics.
+Run `task test:tsan` for strict Clang ThreadSanitizer acceptance in `build/tsan`.
+It runs configuration isolation, lane validation, three independent QtCore controls
+and four portable application cases. Each process stops at its first sanitizer
+finding. The application runner checks the complete inventory before selecting
+a case and rejects skips and missing results. Keep this build separate from ASan/UBSan.
 
-TSan is separate from ASan/UBSan. Installed Qt and provider binaries are normally uninstrumented. Their internal races can be invisible and their synchronization may be absent from a reported stack. Investigate reports before drawing conclusions.
+Run `task test:tsan:diagnose` to collect the same selection with
+`halt_on_error=0:exitcode=66`. It continues through all cases and fails on findings
+or test failures. In `build/tsan/diagnostics/`, start with `summary.log` for CTest
+status and report counts, then open each named log for the full stacks.
+`stack.log` records the compiler, runtime library paths (including the resolved
+Qt version), linked archives and visible TSan symbols. Collection uses Ninja,
+ldd and nm. Archive these logs before repeating with another stack.
+
+Compare **both** conflicting accesses and the thread creation stacks. Use the
+queued round trip for task snapshots and completion callbacks, the lifecycle
+control for directory worker teardown, and the pool control for preview and
+finder shutdown. Check application object lifetimes and cancellation separately.
+A similar Qt report does not clear an application finding. Missing instrumentation
+can hide races and synchronization alike, and symbol counts alone cannot prove
+complete instrumentation.
+
+The installed Clang 23.1.7 / Qt 6.12.1 baseline reported races and thread
+leaks in every control and application case. QtCore and the installed browser
+archives showed no visible TSan symbols. Task and directory worker reads were
+paired with creation of queued captures and atomic state. Preview reported
+provider job reads against input construction and Qt wait-condition teardown.
+Finder reported mutex destruction against a pool wait, also seen in the pool
+control. These findings remain unresolved pending an instrumented comparison.
+
+Verify Qt modules, plugins and providers in a separate instrumented development
+prefix from the umbrella root. After a clean strict run, use
+`ctest --preset tsan --repeat until-fail:10` for repeatability. Preserve any
+failing minimal control as an unresolved runtime reproducer.
 
 ### Translation catalogs
 
