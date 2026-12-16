@@ -160,6 +160,13 @@ if(NOT "${FILES_TEST_TIMEOUT_SCALE}" MATCHES "^[1-9][0-9]*$")
   message(FATAL_ERROR "FILES_TEST_TIMEOUT_SCALE must be a positive integer")
 endif()
 if(FILES_TSAN_TESTS)
+  add_executable(files-tsan-controls tsan_controls.cpp)
+  target_link_libraries(files-tsan-controls PRIVATE Qt6::Core)
+  foreach(_control IN ITEMS queued lifecycle pool)
+    add_test(NAME files-tsan-control-${_control} COMMAND files-tsan-controls ${_control})
+    set_tests_properties(files-tsan-control-${_control} PROPERTIES TIMEOUT 20)
+  endforeach()
+
   # Report each worker independently even if TSan terminates a process on its first finding.
   foreach(_case IN ITEMS
       TaskManager.CancelWhileBlockedOnPromptRespondsWithinAPollInterval

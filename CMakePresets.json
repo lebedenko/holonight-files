@@ -83,6 +83,7 @@
       "name": "tsan",
       "configurePreset": "tsan",
       "targets": [
+        "files-tsan-controls",
         "files-smoke"
       ]
     }
