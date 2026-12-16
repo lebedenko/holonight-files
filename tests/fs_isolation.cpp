@@ -19,7 +19,8 @@ bool writeProcFile(const char* path, const QByteArray& content, QString* error) 
     *error = QStringLiteral("open %1: %2").arg(path).arg(std::strerror(errno));
     return false;
   }
-  const bool succeeded = ::write(procFd, content.constData(), content.size()) == content.size();
+  const bool succeeded =
+      ::write(procFd, content.constData(), static_cast<std::size_t>(content.size())) == content.size();
   if (!succeeded) {
     *error = QStringLiteral("write %1: %2").arg(path).arg(std::strerror(errno));
   }

@@ -51,13 +51,13 @@ TomlValue toValue(const toml::node& node) {
   } else if (const auto* array = node.as_array()) {
     value.type = TomlValue::Type::StringList;
     for (const auto& item : *array) {
-      const auto* string = item.as_string();
-      if (string == nullptr) {
+      const auto* element = item.as_string();
+      if (element == nullptr) {
         value.type = TomlValue::Type::Other;
         value.string_list_value.clear();
         break;
       }
-      value.string_list_value.append(fromUtf8(string->get()));
+      value.string_list_value.append(fromUtf8(element->get()));
     }
   } else {
     value.type = TomlValue::Type::Other;

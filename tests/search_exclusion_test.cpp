@@ -73,7 +73,7 @@ TEST(SearchExclusions, BuiltinsUserUnionBoundariesAndLiteralWildcards) {
       },
       diagnostics);
   EXPECT_EQ(diagnostics.size(), 4);
-  for (const QString& path : {
+  for (const QString& path : QStringList{
            "/test-home/.cache/item",
            "/xdg/cache/item",
            "/xdg/data/Trash/item",
@@ -84,7 +84,7 @@ TEST(SearchExclusions, BuiltinsUserUnionBoundariesAndLiteralWildcards) {
        }) {
     EXPECT_TRUE(policy.excludes(path, false, "/")) << path.toStdString();
   }
-  for (const QString& name : {
+  for (const QString& name : QStringList{
            ".git",
            ".venv",
            ".codex",
@@ -102,7 +102,7 @@ TEST(SearchExclusions, BuiltinsUserUnionBoundariesAndLiteralWildcards) {
     EXPECT_TRUE(policy.excludes("/nested/" + name, true, "/")) << name.toStdString();
     EXPECT_FALSE(policy.excludes("/nested/" + name, false, "/"));
   }
-  for (const QString& path : {
+  for (const QString& path : QStringList{
            "/archive2",
            "/xdg/cache2",
            "/test-home/.config",
@@ -132,8 +132,14 @@ TEST(SearchExclusions, EquivalentRulesAndXdgFallbacks) {
 TEST(SearchExclusions, TraversalPrunesBeforeEmissionAndAllowsExplicitRoots) {
   QTemporaryDir directory;
   ASSERT_TRUE(directory.isValid());
-  for (const QString& folder :
-       {".config", ".git/sub/build-child", "nested/.venv", "build-debug", "archive/sub/vendor", "archive2"}) {
+  for (const QString& folder : QStringList{
+           ".config",
+           ".git/sub/build-child",
+           "nested/.venv",
+           "build-debug",
+           "archive/sub/vendor",
+           "archive2",
+       }) {
     ASSERT_TRUE(QDir().mkpath(directory.filePath(folder)));
     ASSERT_FALSE(files_test::writeFile(directory, folder + "/needle.txt").isEmpty());
   }

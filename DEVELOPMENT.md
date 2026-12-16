@@ -11,6 +11,22 @@ QML provider paths configured by CMake, matching tooling and tests. Pass applica
 arguments with `task run CLI_ARGS='/path/to/folder'`. Directly launching the build
 binary requires setting `QML_IMPORT_PATH` yourself when using a development prefix.
 
+Builds enable `-Wall -Wextra -Wpedantic` and related warnings for GCC and Clang. Local
+builds only report them; `task check` configures with `CMAKE_COMPILE_WARNING_AS_ERROR=ON`,
+so keep hand-written sources warning-free.
+
+`task test:asan` builds `build/asan` with AddressSanitizer and UndefinedBehaviorSanitizer
+and scales explicit CTest timeouts and the test lane and configuration isolation
+subprocess timeouts by five. Any memory error or undefined
+behavior aborts the test. The memory benchmark is excluded: its 1 GiB address-space limit
+cannot hold ASan's shadow memory. Leak detection is off because Qt, QML and HarfBuzz keep
+caches alive at exit. To check for leaks, exclude the memory benchmark explicitly
+and ignore Qt-internal stacks.
+
+```sh
+ASAN_OPTIONS=detect_leaks=1 ctest --test-dir build/asan -E '^files-memory-benchmark$'
+```
+
 `task format` uses the pinned image. `task check` is the acceptance gate: fresh provider
 builds, build, tests, format, static analysis, applicable QML checks and REUSE.
 `task check:integration` adds Release staging and project runtime checks. GitHub invokes

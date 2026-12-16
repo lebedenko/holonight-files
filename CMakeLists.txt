@@ -21,6 +21,16 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+# Hand-written sources stay warning-free on GCC and Clang; acceptance builds with
+# CMAKE_COMPILE_WARNING_AS_ERROR=ON. Code generated from QML trips -Wconversion and
+# -Wuseless-cast, so those stay off. Designated initializers deliberately rely on member
+# defaults, which -Wmissing-field-initializers would reject.
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  add_compile_options(
+    -Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor -Woverloaded-virtual -Wcast-align
+    -Wold-style-cast -Wsign-conversion -Wnull-dereference -Wdouble-promotion -Wimplicit-fallthrough
+    -Wno-missing-field-initializers)
+endif()
 include(GNUInstallDirs)
 # Presets/tasks supply development defaults; explicit caller paths are authoritative.
 set(FILES_RUNTIME_QML_PATH "${QML_IMPORT_PATH}")

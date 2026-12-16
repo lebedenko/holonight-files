@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <array>
 #include <gtest/gtest.h>
+#include <span>
 #include <tuple>
 
 using files_test::findPlaceRow;
@@ -45,10 +46,10 @@ struct SeededUserDirs {
   // Writes the seeded user-dirs.dirs and returns the config home it lives in.
   [[nodiscard]] QString seed(int count) const {
     QByteArray contents;
-    for (int i = 0; i < count; ++i) {
-      const auto path = data_home.filePath(QString::fromLatin1(kKeys.at(i)).toLower());
+    for (const char* key : std::span(kKeys).first(static_cast<std::size_t>(count))) {
+      const auto path = data_home.filePath(QString::fromLatin1(key).toLower());
       QDir().mkpath(path);  // real directories, so the availability check reports them available
-      contents += "XDG_" + QByteArray(kKeys.at(i)) + "_DIR=\"" + path.toUtf8() + "\"\n";
+      contents += "XDG_" + QByteArray(key) + "_DIR=\"" + path.toUtf8() + "\"\n";
     }
     files_test::writeFile(config_home, "user-dirs.dirs", contents);
     QDir().mkpath(config_home.filePath("holonight"));

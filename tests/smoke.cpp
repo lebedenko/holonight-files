@@ -419,9 +419,9 @@ TEST(Files, WindowAnchorOnlySeparatorsOccupyAndPaint) {
 namespace {
 struct LoadedWindow {
   std::unique_ptr<QQmlApplicationEngine> engine = [] {
-    auto engine = std::make_unique<QQmlApplicationEngine>();
-    initializeFilesEngine(*engine, files_test::imageRuntime);
-    return engine;
+    auto created = std::make_unique<QQmlApplicationEngine>();
+    initializeFilesEngine(*created, files_test::imageRuntime);
+    return created;
   }();
   QQuickWindow* window = nullptr;
   QQuickItem* list = nullptr;
@@ -2105,7 +2105,7 @@ TEST(Files, PreviewSidebarScrollsToWrappedExifInShortWindows) {
     QWheelEvent event(position, window->mapToGlobal(position.toPoint()), QPoint(), QPoint(0, -120), Qt::NoButton,
                       Qt::NoModifier, Qt::NoScrollPhase, false);
     // Flickable uses event timestamps to distinguish successive wheel steps.
-    event.setTimestamp(static_cast<ulong>((step + 1) * 200));
+    event.setTimestamp(static_cast<quint64>((step + 1) * 200));
     QCoreApplication::sendEvent(window, &event);
     QTest::qWait(150);
     ASSERT_TRUE(QTest::qWaitFor([&] { return !scroll->property("moving").toBool(); }));

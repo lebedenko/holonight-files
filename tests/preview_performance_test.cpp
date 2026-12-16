@@ -86,8 +86,8 @@ bool correctPixels(const PreviewService& service, int index, QSize bounds) {
   }
   // Expected displayed quadrant order, independently specified for EXIF 2, 6, 7.
   constexpr std::array<std::array<int, 4>, 4> orders{{{{0, 1, 2, 3}}, {{1, 0, 3, 2}}, {{2, 0, 3, 1}}, {{3, 1, 2, 0}}}};
-  const auto& order = orders.at(index < 3 ? 0 : index - 2);
-  for (int quadrant = 0; quadrant < 4; ++quadrant) {
+  const auto& order = orders.at(index < 3 ? 0U : static_cast<std::size_t>(index - 2));
+  for (std::size_t quadrant = 0; quadrant < 4; ++quadrant) {
     const auto actual =
         image.pixelColor(image.width() * (quadrant % 2 == 0 ? 1 : 3) / 4, image.height() * (quadrant < 2 ? 1 : 3) / 4);
     const auto expected = regionColor(index, order.at(quadrant));
@@ -168,7 +168,7 @@ TEST_F(PreviewPerformance, GenerateFixtures) {
     if (index >= 3) {
       auto exif = QByteArray::fromHex("45786966000049492a0008000000010012010300010000000100000000000000");
       constexpr std::array<int, 3> orientations{2, 6, 7};
-      exif[24] = static_cast<char>(orientations.at(index - 3));
+      exif[24] = static_cast<char>(orientations.at(static_cast<std::size_t>(index - 3)));
       bytes = files_test::spliceJpegExif(bytes, exif);
     }
     QFile file(fixture(index));

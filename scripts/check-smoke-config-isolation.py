@@ -2,6 +2,7 @@
 """Verify direct files-smoke invocations never alter inherited configuration."""
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,10 @@ def snapshot(directory):
 
 
 binary = str(Path(sys.argv[1]).resolve())
+timeout_scale = os.environ.get('FILES_TEST_TIMEOUT_SCALE', '1')
+if not re.fullmatch(r'[1-9][0-9]*', timeout_scale):
+    raise SystemExit('FILES_TEST_TIMEOUT_SCALE must be a positive integer')
+timeout_scale = int(timeout_scale)
 for config_mode in ('explicit', 'unset', 'empty'):
     for populated in (True, False):
         for enumerate_tests in (True, False):
@@ -56,7 +61,7 @@ for config_mode in ('explicit', 'unset', 'empty'):
                 env = {key: value for key, value in env.items() if not key.startswith('GTEST_')}
                 arguments = ['--gtest_list_tests'] if enumerate_tests else [f'--gtest_filter={FOCUSED_TEST}']
                 result = subprocess.run([binary, *arguments], cwd=root, env=env,
-                                        capture_output=True, text=True, timeout=15)
+                                        capture_output=True, text=True, timeout=15 * timeout_scale)
                 assert snapshot(config) == before, f'{case}: inherited configuration changed'
                 assert not (config / 'holonight').exists() or populated, f'{case}: created HoloNight config'
                 assert result.returncode == 0, f'{case}: {result.stdout}\n{result.stderr}'

@@ -6,6 +6,7 @@ import fnmatch
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
@@ -57,13 +58,19 @@ def main():
         parser.error('Executable required')
     if args.lane == 'host' and (args.runtime is None or not (args.runtime / 'manifest.json').is_file()):
         parser.error('Host selection requires --runtime with manifest.json')
+    timeout_scale = os.environ.get('FILES_TEST_TIMEOUT_SCALE', '1')
+    if not re.fullmatch(r'[1-9][0-9]*', timeout_scale):
+        parser.error('FILES_TEST_TIMEOUT_SCALE must be a positive integer')
+    with tempfile.TemporaryDirectory(prefix='consumer-environment-') as isolated:
+        return run_lane(args, command, int(timeout_scale), Path(isolated))
+
+
+def run_lane(args, command, timeout_scale, isolated):
     os.environ.update(QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software', QT_QPA_PLATFORMTHEME='')
-    isolated = tempfile.TemporaryDirectory(prefix='consumer-environment-')
-    # Keep this alive through enumeration and execution.
     for key in ('CONFIG', 'CACHE', 'DATA', 'STATE'):
-        os.environ['XDG_' + key + '_HOME'] = str(Path(isolated.name) / key.lower())
+        os.environ['XDG_' + key + '_HOME'] = str(isolated / key.lower())
     listing = subprocess.run(command + (['--gtest_list_tests'] if args.framework == 'gtest' else ['-functions']),
-                             check=True, stdout=subprocess.PIPE, text=True, timeout=30).stdout
+                             check=True, stdout=subprocess.PIPE, text=True, timeout=30 * timeout_scale).stdout
     names = []
     suite = ''
     for line in listing.splitlines():
@@ -89,7 +96,7 @@ def main():
             options = selected + ['-o', str(report) + ',xunitxml', '-o', '-,txt']
         if args.lane == 'host':
             options += ['--image-runtime', str(args.runtime.resolve())]
-        result = subprocess.run(command + options, timeout=600)
+        result = subprocess.run(command + options, timeout=600 * timeout_scale)
         if result.returncode:
             return result.returncode
         verify_report(report, selected, args.lane, args.framework)

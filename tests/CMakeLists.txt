@@ -153,3 +153,21 @@ add_test(NAME consumer-test-lane COMMAND ${Python3_EXECUTABLE}
   "${PROJECT_SOURCE_DIR}/scripts/check-test-lane.py")
 add_test(NAME files-test-runtime-preparation COMMAND ${Python3_EXECUTABLE}
   "${PROJECT_SOURCE_DIR}/scripts/check-test-runtime.py")
+
+# Instrumented builds (the asan preset) run several times slower; scale every explicit limit.
+set(FILES_TEST_TIMEOUT_SCALE 1 CACHE STRING "Multiplier applied to every test TIMEOUT")
+if(NOT "${FILES_TEST_TIMEOUT_SCALE}" MATCHES "^[1-9][0-9]*$")
+  message(FATAL_ERROR "FILES_TEST_TIMEOUT_SCALE must be a positive integer")
+endif()
+set_property(TEST files-smoke files-unknown-dimensions files-smoke-config-isolation
+  APPEND PROPERTY ENVIRONMENT "FILES_TEST_TIMEOUT_SCALE=${FILES_TEST_TIMEOUT_SCALE}")
+if(NOT FILES_TEST_TIMEOUT_SCALE EQUAL 1)
+  get_property(_files_tests DIRECTORY PROPERTY TESTS)
+  foreach(_test IN LISTS _files_tests)
+    get_test_property(${_test} TIMEOUT _timeout)
+    if(_timeout)
+      math(EXPR _timeout "${_timeout} * ${FILES_TEST_TIMEOUT_SCALE}")
+      set_tests_properties(${_test} PROPERTIES TIMEOUT ${_timeout})
+    endif()
+  endforeach()
+endif()

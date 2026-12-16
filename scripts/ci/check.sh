@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 python3 scripts/test-quality.py
+# Local builds report warnings; acceptance rejects them.
+task configure -- -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
 task test
 task format-check
 task tidy

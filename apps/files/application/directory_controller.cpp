@@ -202,7 +202,8 @@ void DirectoryController::setGridDimensions(int columns, int rows) {
 }
 void DirectoryController::selectEntry(int row, int modifiers) {
   if (transfersEnabled() && row >= 0 && row < listing()->rowCount()) {
-    vim_.selection()->pointer(row, (modifiers & Qt::ControlModifier) != 0, (modifiers & Qt::ShiftModifier) != 0);
+    const auto keys = Qt::KeyboardModifiers::fromInt(static_cast<Qt::KeyboardModifiers::Int>(modifiers));
+    vim_.selection()->pointer(row, keys.testFlag(Qt::ControlModifier), keys.testFlag(Qt::ShiftModifier));
     setCursorRow(row);
   }
 }

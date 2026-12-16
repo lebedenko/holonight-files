@@ -77,7 +77,7 @@ class TaskManager : public QObject {
     std::vector<holonightd::trash::Entry> trash_entries;
 
     [[nodiscard]] int itemCount() const {
-      return static_cast<int>(trash_entries.empty() ? sources.size() : trash_entries.size());
+      return trash_entries.empty() ? static_cast<int>(sources.size()) : static_cast<int>(trash_entries.size());
     }
   };
 

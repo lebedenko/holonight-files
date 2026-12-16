@@ -47,7 +47,7 @@ tasks:
   clean:
     desc: Remove Files debug/release/test build directories, preserving provider installs
     cmds:
-    - rm -rf -- build/dev build/release build/dev
+    - rm -rf -- build/dev build/release build/asan
   isolated-runtime-check:
     desc: Build in a fresh CI container and verify its installed payload without networking
     cmds:
@@ -75,6 +75,12 @@ tasks:
       vars:
         PRESET: dev
     - ctest --preset dev {{.CLI_ARGS}}
+  test:asan:
+    desc: Build and test with AddressSanitizer and UndefinedBehaviorSanitizer
+    cmds:
+    - cmake --preset asan
+    - cmake --build --preset asan
+    - ctest --preset asan {{.CLI_ARGS}}
   configure:release:
     desc: configure:release
     cmds:

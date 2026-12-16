@@ -243,10 +243,11 @@ void expectCorners(const QImage& image, int orientation) {
       {{0, 1, 2, 3}, {1, 0, 3, 2}, {3, 2, 1, 0}, {2, 3, 0, 1}, {0, 2, 1, 3}, {2, 0, 3, 1}, {3, 1, 2, 0}, {1, 3, 0, 2}},
   };
   const std::array<QColor, 4> colors = {Qt::red, Qt::green, Qt::blue, Qt::yellow};
-  for (int i = 0; i < 4; ++i) {
+  for (std::size_t i = 0; i < 4; ++i) {
     const auto actual =
         image.pixelColor(image.width() * (i % 2 == 0 ? 1 : 3) / 4, image.height() * (i < 2 ? 1 : 3) / 4);
-    const auto expected = colors.at(corners.at(orientation - 1).at(i));
+    const auto corner = corners.at(static_cast<std::size_t>(orientation - 1)).at(i);
+    const auto expected = colors.at(static_cast<std::size_t>(corner));
     EXPECT_NEAR(actual.red(), expected.red(), 20);
     EXPECT_NEAR(actual.green(), expected.green(), 20);
     EXPECT_NEAR(actual.blue(), expected.blue(), 20);
@@ -279,7 +280,7 @@ TEST_P(ThumbnailOrientation, RejectsConflictingPolicyAndReusesOrientedPixelsAcro
   ASSERT_TRUE(source.open(QIODevice::ReadOnly));
   using namespace ThumbnailService;
   const std::array names = {"normal", "large", "x-large", "xx-large"};
-  int index = 0;
+  std::size_t index = 0;
   for (const auto tier : {Tier::Normal, Tier::Large, Tier::XLarge, Tier::XXLarge}) {
     const int extent = static_cast<int>(tier);
     const QSize required = GetParam() >= 5 ? QSize(extent / 2, extent) : QSize(extent, extent / 2);

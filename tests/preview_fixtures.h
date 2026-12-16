@@ -91,7 +91,8 @@ inline quint32 pngCrc32(const QByteArray& bytes) {
     return entries;
   }();
   quint32 crc = 0xFFFFFFFFU;
-  for (const unsigned char byte : bytes) {
+  for (const char value : bytes) {
+    const auto byte = static_cast<unsigned char>(value);
     crc = table.at((crc ^ byte) & 0xFFU) ^ (crc >> 8);
   }
   return crc ^ 0xFFFFFFFFU;
@@ -188,7 +189,7 @@ inline QByteArray orientationJpeg(QSize size, std::optional<int> orientation) {
   for (int row = 0; row < size.height(); ++row) {
     for (int column = 0; column < size.width(); ++column) {
       image.setPixelColor(column, row,
-                          colors.at((row >= size.height() / 2 ? 2 : 0) + (column >= size.width() / 2 ? 1 : 0)));
+                          colors.at((row >= size.height() / 2 ? 2U : 0U) + (column >= size.width() / 2 ? 1U : 0U)));
     }
   }
   QBuffer buffer;
