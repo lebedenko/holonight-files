@@ -7,10 +7,15 @@
 #include <functional>
 
 class DirectoryController;
+class NavigationSession;
 
 class EditingSession {
  public:
-  explicit EditingSession(DirectoryController& controller) : controller_(controller) {}
+  explicit EditingSession(DirectoryController& controller, NavigationSession& navigation)
+      : controller_(controller), navigation_(navigation) {}
+  void resetForNavigation();
+  void beginSearch();
+  void presentationChanged();
   void beginRename(VimModeController::InsertKind kind);
   void beginCreate(VimModeController::InsertKind kind);
   void removeActivePlaceholderIfAny();
@@ -24,11 +29,12 @@ class EditingSession {
   void cancelSearchEditing();
 
  private:
-  friend class DirectoryController;
   friend struct DirectoryControllerTestAccess;
   // Bound to the owning controller for this helper's entire lifetime.
   // NOLINTNEXTLINE(cppcoreguidelines-avoid-const-or-ref-data-members)
   DirectoryController& controller_;
+  // NOLINTNEXTLINE(cppcoreguidelines-avoid-const-or-ref-data-members)
+  NavigationSession& navigation_;
   quint64 listing_revision_ = 0;
   quint64 search_revision_ = 0;
   QString pre_search_name_;

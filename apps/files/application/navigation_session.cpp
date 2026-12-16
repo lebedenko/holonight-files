@@ -8,6 +8,43 @@
 #include <QStandardPaths>
 #include <QUrl>
 
+NavigationSession::NavigationSession(DirectoryController& controller) : controller_(controller) {
+  proxy_.setSourceModel(&model_);
+  model_.setPlaceIcons(controller_.places()->placeIcons());
+  const auto refresh = [this](const QString& path) {
+    controller_.invalidatePath(path);
+    model_.refresh();
+  };
+  QObject::connect(&watcher_, &QFileSystemWatcher::directoryChanged, &controller_, refresh);
+  QObject::connect(&watcher_, &QFileSystemWatcher::fileChanged, &controller_, refresh);
+}
+QModelIndex NavigationSession::currentSourceIndex() const {
+  return proxy_.mapToSource(proxy_.index(cursor_.index(), 0));
+}
+void NavigationSession::restoreCursor(const QModelIndex& source) {
+  const auto target = proxy_.mapFromSource(source);
+  cursor_.setIndex(target.isValid() ? target.row() : 0);
+}
+QString NavigationSession::cursorPath() const {
+  const auto path = currentSourceIndex().data(DirectoryModel::PathRole).toString();
+  return model_.directoryError().isEmpty() && !path.isEmpty() ? path : current_path_;
+}
+void NavigationSession::watchFile(const QString& path) {
+  const auto watched = watcher_.files();
+  if (watched.contains(path)) {
+    return;
+  }
+  if (!watched.isEmpty()) {
+    watcher_.removePaths(watched);
+  }
+  if (!path.isEmpty()) {
+    watcher_.addPath(path);
+  }
+}
+void NavigationSession::shutdown() {
+  restore_candidate_.clear();
+  model_.shutdown();
+}
 void NavigationSession::openInternal(const QString& requestedPath, const QString& fallbackReason,
                                      const QString& restoreName, bool recordHistory) {
   // Cleaned but not symlink-resolved, so history entries dedup by what the breadcrumb shows
@@ -25,8 +62,8 @@ void NavigationSession::openInternal(const QString& requestedPath, const QString
   controller_.resetForNavigation();
   const bool moved = current_path_ != path;
   current_path_ = path;
-  controller_.breadcrumbs_.setPath(QFile::encodeName(path));
-  controller_.devices_->navigationChanged(path);
+  breadcrumbs_.setPath(QFile::encodeName(path));
+  controller_.devices()->navigationChanged(path);
   controller_.setStatusMessage(fallbackReason);
   cursor_.clear();
   // Every navigation replaces whatever restore a superseded one was still waiting on (REQ-F-016).
@@ -131,20 +168,20 @@ void NavigationSession::setCursorRow(qint64 row) {
   // maybeApplyPendingRestore() clears the pending state before calling here.
   cancelPendingRestore();
   const int last = proxy_.rowCount() - 1;
-  const bool visual = controller_.vim_.currentMode() == VimModeController::Mode::Visual;
+  const bool visual = controller_.vim()->currentMode() == VimModeController::Mode::Visual;
   if (visual && last < 0) {
-    controller_.vim_.exitVisual();
+    controller_.vim()->exitVisual();
   }
   cursor_.setIndex(row);
-  controller_.vim_.selection()->move(cursor_.index());
-  controller_.vim_.updateSearchPositions(entryNameAt(cursor_.index()));
+  controller_.vim()->selection()->move(cursor_.index());
+  controller_.vim()->updateSearchPositions(entryNameAt(cursor_.index()));
   controller_.updateCursor();
 }
 void NavigationSession::clampCursorRow() {
   const int last = proxy_.rowCount() - 1;
-  const bool visual = controller_.vim_.currentMode() == VimModeController::Mode::Visual;
+  const bool visual = controller_.vim()->currentMode() == VimModeController::Mode::Visual;
   if (visual && last < 0) {
-    controller_.vim_.exitVisual();
+    controller_.vim()->exitVisual();
   }
   QVector<QByteArray> ids;
   ids.reserve(proxy_.rowCount());
@@ -152,7 +189,7 @@ void NavigationSession::clampCursorRow() {
     ids.append(proxy_.index(row, 0).data(DirectoryModel::NativePathRole).toByteArray());
   }
   cursor_.reconcile(std::move(ids));
-  controller_.vim_.selection()->restoreCursor(
+  controller_.vim()->selection()->restoreCursor(
       proxy_.index(cursor_.index(), 0).data(DirectoryModel::NativePathRole).toByteArray());
 }
 QString NavigationSession::entryNameAt(int proxyRow) const {
@@ -165,7 +202,7 @@ void NavigationSession::activateBookmark(int placesRow) {
   if (!controller_.sidebarActivationEnabled()) {
     return;
   }
-  if (const auto placeId = controller_.places_.recheckBookmark(placesRow); placeId != 0) {
+  if (const auto placeId = controller_.places()->recheckBookmark(placesRow); placeId != 0) {
     bookmark_dispatch_navigation_serial_[placeId] = navigation_serial_;
   }
 }

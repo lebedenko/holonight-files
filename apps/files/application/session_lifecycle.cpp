@@ -11,27 +11,26 @@ void SessionLifecycle::saveState() {
   // Synchronous: a tiny local write, and the candidate is known Local (DESIGN.md §10 item 3).
   state_store_.save(last_location_tracker_.candidate(), *warnings_);
 }
-SessionLifecycle::SessionLifecycle(DirectoryController& controller)
-    : controller_(controller), state_store_(XdgPaths::stateFilePath(), XdgPaths::stateDirPath()) {}
+SessionLifecycle::SessionLifecycle(DirectoryController& controller, NavigationSession& navigation)
+    : controller_(controller),
+      navigation_(navigation),
+      state_store_(XdgPaths::stateFilePath(), XdgPaths::stateDirPath()) {}
 
 void SessionLifecycle::shutdown() {
   if (started_) {
     return;
   }
   started_ = true;
-  controller_.updateInteraction();
-  controller_.navigation_.restore_candidate_.clear();
   pending_workers_ = {
-      &controller_.navigation_.model_,
-      &controller_.preview_,
-      &controller_.tasks_,
-      &controller_.finder_,
+      &navigation_.model(),
+      controller_.preview(),
+      controller_.tasks(),
+      controller_.finder(),
   };
-  controller_.navigation_.model_.shutdown();
-  controller_.updateDirectoryState();
-  controller_.preview_.shutdown();
-  controller_.tasks_.shutdown();
-  controller_.finder_.shutdown();
+  navigation_.shutdown();
+  controller_.preview()->shutdown();
+  controller_.tasks()->shutdown();
+  controller_.finder()->shutdown();
 }
 
 void SessionLifecycle::workerFinished(const QObject* worker) {

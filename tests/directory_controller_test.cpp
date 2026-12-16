@@ -315,6 +315,13 @@ TEST(DirectoryController, EmptyListingHasNoPreview) {
   ASSERT_TRUE(settled(controller));
   EXPECT_EQ(controller.listing()->rowCount(), 0);
   EXPECT_FALSE(controller.preview()->hasEntry());
+  controller.toggleHidden();
+  const auto path = writeFile(dir, ".only.txt");
+  ASSERT_TRUE(QTest::qWaitFor([&] { return controller.preview()->hasEntry(); }));
+  EXPECT_EQ(DirectoryControllerTestAccess::watchedFiles(controller), QStringList{path});
+  controller.toggleHidden();
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !controller.preview()->hasEntry(); }));
+  EXPECT_TRUE(DirectoryControllerTestAccess::watchedFiles(controller).isEmpty());
 }
 
 TEST(DirectoryController, CursorRowStaysClampedToZeroOnAnEmptyDirectory) {

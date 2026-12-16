@@ -18,15 +18,11 @@
 #include "warning_sink.h"
 #include "window_event_filter.h"
 
-#include <QElapsedTimer>
-#include <QFileSystemWatcher>
-#include <QHash>
 #include <QObject>
 #include <QString>
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
-#include <HolonightFileBrowser/breadcrumb_adapter.h>
 #include <HolonightFileBrowser/preview/preview_service.h>
 #include <HolonightFileBrowser/storage/devices_model.h>
 #include <holonight/input.h>
@@ -74,13 +70,13 @@ class DirectoryController : public QObject {
                       std::shared_ptr<const CapacityProbe> capacity = {});
   DirectoryController(HoloNight::System::StorageController* storage, QObject* parent,
                       std::shared_ptr<const CapacityProbe> capacity, HolonightFileBrowser::ImageRuntimeOptions runtime);
-  [[nodiscard]] QString currentPath() const { return navigation_.current_path_; }
+  [[nodiscard]] QString currentPath() const { return navigation_.currentPath(); }
   [[nodiscard]] QString cursorPath() const;
   [[nodiscard]] QString statusMessage() const { return status_message_; }
-  [[nodiscard]] QString directoryError() const { return navigation_.model_.directoryError(); }
-  [[nodiscard]] bool scanning() const { return navigation_.model_.scanning(); }
-  [[nodiscard]] int cursorRow() const { return qMax(0, navigation_.cursor_.index()); }
-  FilesDirectoryProxyModel* listing() { return &navigation_.proxy_; }
+  [[nodiscard]] QString directoryError() const { return navigation_.model().directoryError(); }
+  [[nodiscard]] bool scanning() const { return navigation_.model().scanning(); }
+  [[nodiscard]] int cursorRow() const { return qMax(0, navigation_.cursorIndex()); }
+  FilesDirectoryProxyModel* listing() { return &navigation_.listing(); }
   PlacesModel* places() { return &places_; }
   PathFinderModel* finder() { return &finder_; }
   DevicesModel* devices() { return devices_; }
@@ -89,13 +85,13 @@ class DirectoryController : public QObject {
   PreviewService* preview() { return &preview_; }
   VimModeController* vim() { return &vim_; }
   TaskManager* tasks() { return &tasks_; }
-  [[nodiscard]] bool quickLookOpen() const { return preview_selection_.quick_look_open_; }
+  [[nodiscard]] bool quickLookOpen() const { return preview_selection_.quickLookOpen(); }
   [[nodiscard]] bool finderOpen() const { return finder_open_; }
   void setFinderOpen(bool open);
   [[nodiscard]] bool historyNavigationEnabled() const;
-  [[nodiscard]] bool canGoBack() const { return trash_view_ || navigation_.jump_list_.canGoBack(); }
-  [[nodiscard]] bool canGoForward() const { return !trash_view_ && navigation_.jump_list_.canGoForward(); }
-  [[nodiscard]] QStringList breadcrumbLabels() const { return breadcrumbs_.labels(); }
+  [[nodiscard]] bool canGoBack() const { return trash_view_ || navigation_.canGoBack(); }
+  [[nodiscard]] bool canGoForward() const { return !trash_view_ && navigation_.canGoForward(); }
+  [[nodiscard]] QStringList breadcrumbLabels() const { return navigation_.breadcrumbLabels(); }
   [[nodiscard]] bool iconView() const { return icon_view_; }
   [[nodiscard]] bool canGoUp() const;
   [[nodiscard]] int gridColumns() const { return grid_columns_; }
@@ -151,7 +147,7 @@ class DirectoryController : public QObject {
   Q_INVOKABLE void shutdown();
   // C++-only startup wiring from main() (SPEC.md REQ-C-006). While enabled, shutdown() saves the
   // session's last Local folder to state.toml (REQ-F-017/018).
-  void configureRestore(bool enabled) { lifecycle_.restore_enabled_ = enabled; }
+  void configureRestore(bool enabled) { lifecycle_.configureRestore(enabled); }
   // Validates path on the worker thread, then opens it, or home with the matching fallback reason
   // (REQ-F-012/013). Discarded if any other navigation happens first.
   void openRestoreCandidate(const QString& path);
@@ -173,25 +169,21 @@ class DirectoryController : public QObject {
 
  private:
   friend class NavigationSession;
-  friend class EditingSession;
-  friend class PreviewSelection;
-  friend class SessionLifecycle;
   friend struct DirectoryControllerTestAccess;
 
   void setStatusMessage(const QString& message);
   void setTrashView(bool active);
-  void setQuickLookOpen(bool open);
   void updateHistory();
   void updateInteraction();
   void updateDirectoryState();
   void updateCursor(bool listingChanged = false);
+  void invalidatePath(const QString& path);
   void resetForNavigation();
   // restoreName is the entry the cursor lands on once the new listing settles; empty means row 0.
   // recordHistory is false only for history traversal, which has already moved the jump list.
   void openInternal(const QString& requestedPath, const QString& fallbackReason, const QString& restoreName,
                     bool recordHistory);
   void traverseHistory(int direction, int count);
-  [[nodiscard]] QString outgoingCursorName() const;
   void maybeApplyPendingRestore();
   void cancelPendingRestore();
   void listingChanged();
@@ -199,17 +191,14 @@ class DirectoryController : public QObject {
 
   int takeCount();
   void setCursorRow(qint64 row);
-  void clampCursorRow();
   void syncPreviewTarget();
   [[nodiscard]] bool canPreviewSelection() const;
 
   void handleRestoreValidated(const QString& path, RestoreOutcome outcome);
   void handleBookmarkRecheckResolved(quint64 placeId, const QString& path, bool available);
-  void saveState();
   [[nodiscard]] QString entryNameAt(int proxyRow) const;
   void beginRename(VimModeController::InsertKind kind);
   void beginCreate(VimModeController::InsertKind kind);
-  void removeActivePlaceholderIfAny();
   [[nodiscard]] QStringList collectVisualSelectionPaths() const;
   void yankOrCut(bool cut, bool wholeVisualSelection);
   void pasteRegister();
@@ -219,7 +208,6 @@ class DirectoryController : public QObject {
   PathFinderModel finder_;
   DevicesModel* devices_;
   SidebarNavigator navigator_{&places_, devices_};  // After both models it walks.
-  HolonightFileBrowser::BreadcrumbAdapter breadcrumbs_;
   PreviewService preview_;
   VimModeController vim_;
   TaskManager tasks_;
@@ -243,9 +231,9 @@ class DirectoryController : public QObject {
   bool icon_view_ = false;
 
   NavigationSession navigation_{*this};
-  EditingSession editing_{*this};
-  PreviewSelection preview_selection_{*this};
-  SessionLifecycle lifecycle_{*this};
+  EditingSession editing_{*this, navigation_};
+  PreviewSelection preview_selection_{*this, navigation_};
+  SessionLifecycle lifecycle_{*this, navigation_};
   Holonight::InputPreferences input_preferences_;
   FileCommandRouter commands_;
   WindowEventFilter window_events_{*this};

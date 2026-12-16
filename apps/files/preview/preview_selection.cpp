@@ -4,57 +4,44 @@
 
 #include <sys/stat.h>
 
+void PreviewSelection::setQuickLookOpen(bool open) {
+  if (quick_look_open_ == open) {
+    return;
+  }
+  quick_look_open_ = open;
+  controller_.preview()->setQuickLookActive(open);
+  emit controller_.quickLookOpenChanged();
+}
+void PreviewSelection::invalidate() {
+  ++preview_revision_;
+  syncPreviewTarget();
+}
 void PreviewSelection::syncPreviewTarget() {
-  if (controller_.navigation_.cursor_.index() < 0 ||
-      controller_.navigation_.cursor_.index() >= controller_.navigation_.proxy_.rowCount()) {
-    if (quick_look_open_) {
-      controller_.setQuickLookOpen(false);
-    }
+  const auto source = navigation_.currentSourceIndex();
+  const auto path = source.data(DirectoryModel::PathRole).toString();
+  // Quick Look stays pinned to its original file when the listing changes externally.
+  if (!source.isValid() || path != preview_target_path_) {
+    setQuickLookOpen(false);
+  }
+  const auto mode = source.data(DirectoryModel::ModeRole).toUInt();
+  navigation_.watchFile(S_ISREG(mode) ? path : QString{});
+  if (!source.isValid()) {
     if (!preview_target_path_.isEmpty()) {
       preview_target_path_.clear();
-      controller_.preview_.clear();
+      controller_.preview()->clear();
     }
     return;
   }
-  const auto sourceIndex = controller_.navigation_.proxy_.mapToSource(
-      controller_.navigation_.proxy_.index(controller_.navigation_.cursor_.index(), 0));
-  const auto path = controller_.navigation_.model_.data(sourceIndex, DirectoryModel::PathRole).toString();
-  if (quick_look_open_ && path != preview_target_path_) {
-    // Quick Look is pinned to one file. Keys can no longer move the cursor while it is open, so a different
-    // entry under the cursor means the listing shifted externally; close rather than retarget the overlay.
-    controller_.setQuickLookOpen(false);
-  }
-  if (path != preview_target_path_) {
-    const auto files = controller_.navigation_.watcher_.files();
-    if (!files.isEmpty()) {
-      controller_.navigation_.watcher_.removePaths(files);
-    }
-  }
-  const auto mode = controller_.navigation_.model_.data(sourceIndex, DirectoryModel::ModeRole).toUInt();
-  if (S_ISREG(mode) && !controller_.navigation_.watcher_.files().contains(path)) {
-    controller_.navigation_.watcher_.addPath(path);
-  }
-  const auto entryName = controller_.navigation_.model_.data(sourceIndex, DirectoryModel::NameRole).toString();
-
   preview_target_path_ = path;
-  controller_.preview_.setTarget(
-      path, controller_.navigation_.model_.data(sourceIndex, DirectoryModel::IsDirRole).toBool(),
-      controller_.navigation_.model_.data(sourceIndex, DirectoryModel::SizeRole).toLongLong(),
-      controller_.navigation_.model_.data(sourceIndex, DirectoryModel::ModifiedRole).toDateTime(),
-      controller_.navigation_.model_.data(sourceIndex, DirectoryModel::ModeRole).toUInt(),
-      controller_.navigation_.model_.data(sourceIndex, DirectoryModel::StatFailedRole).toBool(),
-      controller_.navigation_.model_.data(sourceIndex, DirectoryModel::StatErrorRole).toString(),
-      controller_.navigation_.model_.data(sourceIndex, DirectoryModel::IconNameRole).toString(), preview_revision_,
-      entryName, controller_.navigation_.model_.data(sourceIndex, DirectoryModel::NativePathRole).toByteArray());
+  controller_.preview()->setTarget(
+      path, source.data(DirectoryModel::IsDirRole).toBool(), source.data(DirectoryModel::SizeRole).toLongLong(),
+      source.data(DirectoryModel::ModifiedRole).toDateTime(), mode,
+      source.data(DirectoryModel::StatFailedRole).toBool(), source.data(DirectoryModel::StatErrorRole).toString(),
+      source.data(DirectoryModel::IconNameRole).toString(), preview_revision_,
+      source.data(DirectoryModel::NameRole).toString(), source.data(DirectoryModel::NativePathRole).toByteArray());
 }
 bool PreviewSelection::canPreviewSelection() const {
-  if (controller_.navigation_.cursor_.index() < 0 ||
-      controller_.navigation_.cursor_.index() >= controller_.navigation_.proxy_.rowCount()) {
-    return false;
-  }
-  const auto sourceIndex = controller_.navigation_.proxy_.mapToSource(
-      controller_.navigation_.proxy_.index(controller_.navigation_.cursor_.index(), 0));
-
-  return controller_.preview_.hasEntry() && controller_.preview_.quickLookEligible() &&
-         !controller_.navigation_.model_.data(sourceIndex, DirectoryModel::StatFailedRole).toBool();
+  const auto source = navigation_.currentSourceIndex();
+  return source.isValid() && controller_.preview()->hasEntry() && controller_.preview()->quickLookEligible() &&
+         !source.data(DirectoryModel::StatFailedRole).toBool();
 }

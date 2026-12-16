@@ -11,54 +11,68 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 
+void EditingSession::resetForNavigation() {
+  controller_.vim()->cancelInsert();
+  removeActivePlaceholderIfAny();
+  navigation_.listing().setEditing(false);
+  controller_.vim()->exitVisual();
+  controller_.vim()->resetSearch();
+  pre_search_name_.clear();
+  ++listing_revision_;
+}
+void EditingSession::beginSearch() {
+  navigation_.cancelPendingRestore();
+  pre_search_name_ = navigation_.entryNameAt(controller_.cursorRow());
+  controller_.vim()->enterSearch(controller_.cursorRow());
+}
+void EditingSession::presentationChanged() {
+  ++listing_revision_;
+  controller_.vim()->updateSearchPositions(navigation_.entryNameAt(controller_.cursorRow()));
+}
 void EditingSession::beginRename(VimModeController::InsertKind kind) {
   // Entering a mode commits to the current cursor; suspendUpdates() below would otherwise settle
   // the partial listing and apply the restore under the editor.
-  controller_.cancelPendingRestore();
-  if (controller_.navigation_.cursor_.index() < 0 ||
-      controller_.navigation_.cursor_.index() >= controller_.navigation_.proxy_.rowCount()) {
+  navigation_.cancelPendingRestore();
+  if (!navigation_.currentSourceIndex().isValid()) {
     return;  // nothing selected to rename; the key is still consumed by the caller
   }
-  controller_.navigation_.proxy_.setEditing(true);
-  controller_.navigation_.model_.suspendUpdates();
-  controller_.vim_.enterInsert(kind, controller_.navigation_.cursor_.index(), controller_.navigation_.current_path_,
-                               controller_.entryNameAt(controller_.navigation_.cursor_.index()));
+  navigation_.listing().setEditing(true);
+  navigation_.model().suspendUpdates();
+  controller_.vim()->enterInsert(kind, navigation_.cursorIndex(), navigation_.currentPath(),
+                                 navigation_.entryNameAt(navigation_.cursorIndex()));
 }
 void EditingSession::beginCreate(VimModeController::InsertKind kind) {
-  controller_.cancelPendingRestore();
-  controller_.navigation_.proxy_.setEditing(true);
-  controller_.navigation_.model_.suspendUpdates();
+  navigation_.cancelPendingRestore();
+  navigation_.listing().setEditing(true);
+  navigation_.model().suspendUpdates();
   const bool below = kind == VimModeController::InsertKind::CreateBelow;
   QString anchorName;
   bool anchorIsDir = false;
-  if (controller_.navigation_.proxy_.rowCount() > 0) {
-    const int anchorProxyRow =
-        qBound(0, controller_.navigation_.cursor_.index(), controller_.navigation_.proxy_.rowCount() - 1);
-    const auto anchorSourceIndex =
-        controller_.navigation_.proxy_.mapToSource(controller_.navigation_.proxy_.index(anchorProxyRow, 0));
-    anchorName = controller_.navigation_.model_.data(anchorSourceIndex, DirectoryModel::NameRole).toString();
-    anchorIsDir = controller_.navigation_.model_.data(anchorSourceIndex, DirectoryModel::IsDirRole).toBool();
+  if (navigation_.listing().rowCount() > 0) {
+    const int anchorProxyRow = qBound(0, navigation_.cursorIndex(), navigation_.listing().rowCount() - 1);
+    const auto anchorSourceIndex = navigation_.listing().mapToSource(navigation_.listing().index(anchorProxyRow, 0));
+    anchorName = navigation_.model().data(anchorSourceIndex, DirectoryModel::NameRole).toString();
+    anchorIsDir = navigation_.model().data(anchorSourceIndex, DirectoryModel::IsDirRole).toBool();
   }
-  const int placeholderSourceRow = controller_.navigation_.model_.rowCount();
-  controller_.navigation_.proxy_.setPlaceholder(placeholderSourceRow, anchorName, anchorIsDir, below);
-  controller_.navigation_.model_.insertPlaceholderRow();
+  const int placeholderSourceRow = navigation_.model().rowCount();
+  navigation_.listing().setPlaceholder(placeholderSourceRow, anchorName, anchorIsDir, below);
+  navigation_.model().insertPlaceholderRow();
   active_placeholder_source_row_ = placeholderSourceRow;
-  const int visualRow =
-      controller_.navigation_.proxy_.mapFromSource(controller_.navigation_.model_.index(placeholderSourceRow)).row();
-  controller_.setCursorRow(visualRow);
-  controller_.vim_.enterInsert(kind, visualRow, controller_.navigation_.current_path_, {});
+  const int visualRow = navigation_.listing().mapFromSource(navigation_.model().index(placeholderSourceRow)).row();
+  navigation_.setCursorRow(visualRow);
+  controller_.vim()->enterInsert(kind, visualRow, navigation_.currentPath(), {});
 }
 void EditingSession::removeActivePlaceholderIfAny() {
   if (active_placeholder_source_row_ < 0) {
     return;
   }
-  controller_.navigation_.model_.removePlaceholderRow(active_placeholder_source_row_);
-  controller_.navigation_.proxy_.setPlaceholder(-1, {}, false, false);
+  navigation_.model().removePlaceholderRow(active_placeholder_source_row_);
+  navigation_.listing().setPlaceholder(-1, {}, false, false);
   active_placeholder_source_row_ = -1;
 }
-void EditingSession::updateInsertText(const QString& text) { controller_.vim_.setInsertText(text); }
+void EditingSession::updateInsertText(const QString& text) { controller_.vim()->setInsertText(text); }
 void EditingSession::commitInsertEditing() {
-  const auto commit = controller_.vim_.commitInsert();
+  const auto commit = controller_.vim()->commitInsert();
   if (commit.action == VimModeController::InsertCommitAction::None) {
     return;  // REQ-F-037/038: validation failed; stays in INSERT for correction
   }
@@ -110,33 +124,33 @@ void EditingSession::commitInsertEditing() {
       message = DirectoryController::tr("Operation failed: %1")
                     .arg(detail.isEmpty() ? QString::fromLocal8Bit(std::strerror(operationError)) : detail);
     }
-    controller_.vim_.reportCommitFailed(message);
+    controller_.vim()->reportCommitFailed(message);
     return;
   }
 
-  controller_.finder_.invalidatePaths({controller_.navigation_.current_path_});
-  const bool wasCreate = controller_.vim_.editingIsCreate();
-  controller_.vim_.reportCommitSucceeded();
+  controller_.finder()->invalidatePaths({navigation_.currentPath()});
+  const bool wasCreate = controller_.vim()->editingIsCreate();
+  controller_.vim()->reportCommitSucceeded();
   if (wasCreate) {
     // The now-real entry reappears via the immediate refresh below; remove the stand-in first so
     // it isn't briefly duplicated.
     removeActivePlaceholderIfAny();
   }
-  controller_.navigation_.proxy_.setEditing(false);
-  controller_.navigation_.model_.resumeUpdates();
+  navigation_.listing().setEditing(false);
+  navigation_.model().resumeUpdates();
 }
 void EditingSession::cancelInsertEditing() {
-  controller_.vim_.cancelInsert();
+  controller_.vim()->cancelInsert();
   removeActivePlaceholderIfAny();
-  controller_.navigation_.proxy_.setEditing(false);
-  controller_.navigation_.model_.resumeUpdates();
+  navigation_.listing().setEditing(false);
+  navigation_.model().resumeUpdates();
 }
 void EditingSession::listingChanged() {
   ++listing_revision_;
-  controller_.clampCursorRow();
-  if (controller_.vim_.currentMode() == VimModeController::Mode::Search) {
+  navigation_.clampCursorRow();
+  if (controller_.vim()->currentMode() == VimModeController::Mode::Search) {
     ensureSearchCurrent();
-    controller_.vim_.updateSearchPositions(controller_.entryNameAt(controller_.navigation_.cursor_.index()));
+    controller_.vim()->updateSearchPositions(navigation_.entryNameAt(navigation_.cursorIndex()));
   }
 }
 void EditingSession::ensureSearchCurrent() {
@@ -144,37 +158,37 @@ void EditingSession::ensureSearchCurrent() {
     return;
   }
   QStringList names;
-  for (int row = 0; row < controller_.navigation_.proxy_.rowCount(); ++row) {
-    names.append(controller_.entryNameAt(row));
+  for (int row = 0; row < navigation_.listing().rowCount(); ++row) {
+    names.append(navigation_.entryNameAt(row));
   }
   search_revision_ = listing_revision_;
-  controller_.vim_.refreshSearch(names);
+  controller_.vim()->refreshSearch(names);
 }
 void EditingSession::updateSearchQuery(const QString& query) {
-  if (controller_.vim_.currentMode() != VimModeController::Mode::Search) {
+  if (controller_.vim()->currentMode() != VimModeController::Mode::Search) {
     return;
   }
   QStringList names;
-  for (int row = 0; row < controller_.navigation_.proxy_.rowCount(); ++row) {
-    names.append(controller_.entryNameAt(row));
+  for (int row = 0; row < navigation_.listing().rowCount(); ++row) {
+    names.append(navigation_.entryNameAt(row));
   }
-  controller_.vim_.setSearchQuery(query, names);
+  controller_.vim()->setSearchQuery(query, names);
   search_revision_ = listing_revision_;
-  const int best = controller_.vim_.searchBestRow();
+  const int best = controller_.vim()->searchBestRow();
   if (best >= 0) {
-    controller_.setCursorRow(best);
+    navigation_.setCursorRow(best);
   }
-  controller_.vim_.updateSearchPositions(controller_.entryNameAt(controller_.navigation_.cursor_.index()));
+  controller_.vim()->updateSearchPositions(navigation_.entryNameAt(navigation_.cursorIndex()));
 }
-void EditingSession::commitSearchEditing() { controller_.vim_.commitSearch(); }
+void EditingSession::commitSearchEditing() { controller_.vim()->commitSearch(); }
 void EditingSession::cancelSearchEditing() {
-  int restoreRow = controller_.vim_.cancelSearch();
-  for (int row = 0; row < controller_.navigation_.proxy_.rowCount(); ++row) {
-    if (controller_.entryNameAt(row) == pre_search_name_) {
+  int restoreRow = controller_.vim()->cancelSearch();
+  for (int row = 0; row < navigation_.listing().rowCount(); ++row) {
+    if (navigation_.entryNameAt(row) == pre_search_name_) {
       restoreRow = row;
       break;
     }
   }
   ++listing_revision_;  // The cached rows belonged to the cancelled query.
-  controller_.setCursorRow(restoreRow);
+  navigation_.setCursorRow(restoreRow);
 }

@@ -6,13 +6,29 @@
 #include <QFileSystemWatcher>
 #include <QHash>
 
+#include <HolonightFileBrowser/breadcrumb_adapter.h>
 #include <holonight/navigation.h>
 
 class DirectoryController;
 
 class NavigationSession {
  public:
-  explicit NavigationSession(DirectoryController& controller) : controller_(controller) {}
+  explicit NavigationSession(DirectoryController& controller);
+  [[nodiscard]] const QString& currentPath() const { return current_path_; }
+  [[nodiscard]] QStringList breadcrumbLabels() const { return breadcrumbs_.labels(); }
+  [[nodiscard]] QByteArray breadcrumbPath(int index) const { return breadcrumbs_.nativePathAt(index); }
+  [[nodiscard]] int cursorIndex() const { return cursor_.index(); }
+  [[nodiscard]] bool canGoBack() const { return jump_list_.canGoBack(); }
+  [[nodiscard]] bool canGoForward() const { return jump_list_.canGoForward(); }
+  [[nodiscard]] DirectoryModel& model() { return model_; }
+  [[nodiscard]] const DirectoryModel& model() const { return model_; }
+  [[nodiscard]] FilesDirectoryProxyModel& listing() { return proxy_; }
+  [[nodiscard]] const FilesDirectoryProxyModel& listing() const { return proxy_; }
+  [[nodiscard]] QModelIndex currentSourceIndex() const;
+  void restoreCursor(const QModelIndex& source);
+  [[nodiscard]] QString cursorPath() const;
+  void watchFile(const QString& path);
+  void shutdown();
   void openInternal(const QString& requestedPath, const QString& fallbackReason, const QString& restoreName,
                     bool recordHistory);
   [[nodiscard]] QString outgoingCursorName() const;
@@ -31,10 +47,6 @@ class NavigationSession {
   void handleRestoreValidated(const QString& path, RestoreOutcome outcome);
 
  private:
-  friend class DirectoryController;
-  friend class EditingSession;
-  friend class PreviewSelection;
-  friend class SessionLifecycle;
   friend struct DirectoryControllerTestAccess;
   DirectoryController& controller_;
   DirectoryModel model_;
@@ -42,6 +54,7 @@ class NavigationSession {
   QFileSystemWatcher watcher_;
   QString current_path_;
   JumpList jump_list_;
+  HolonightFileBrowser::BreadcrumbAdapter breadcrumbs_;
   quint64 navigation_serial_ = 0;
   quint64 restore_serial_ = 0;
   QString restore_candidate_;

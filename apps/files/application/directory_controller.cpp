@@ -52,29 +52,28 @@ DirectoryController::DirectoryController(HoloNight::System::StorageController* s
   connect(devices_, &DevicesModel::recoveryRequested, this,
           [this] { open(QDir::homePath(), tr("Storage was unmounted or disconnected. Returned to Home.")); });
   QCoreApplication::instance()->installEventFilter(&window_events_);
-  navigation_.proxy_.setSourceModel(&navigation_.model_);
-  navigation_.model_.setPlaceIcons(places_.placeIcons());
   // Ahead of the forwarding connection, so observers never see a settled listing whose cursor has
   // not yet been restored.
-  connect(&navigation_.model_, &DirectoryModel::changed, this, &DirectoryController::maybeApplyPendingRestore);
-  connect(&navigation_.model_, &DirectoryModel::changed, this, &DirectoryController::syncSelection);
-  connect(&navigation_.model_, &DirectoryModel::changed, this, &DirectoryController::updateDirectoryState);
-  connect(&navigation_.model_, &DirectoryModel::shutdownFinished, this,
-          [this] { lifecycle_.workerFinished(&navigation_.model_); });
-  connect(&navigation_.model_, &DirectoryModel::locationResolved, devices_, &DevicesModel::resolvedLocation);
-  connect(&navigation_.model_, &DirectoryModel::restoreValidated, this, &DirectoryController::handleRestoreValidated);
+  connect(&navigation_.model(), &DirectoryModel::changed, this, &DirectoryController::maybeApplyPendingRestore);
+  connect(&navigation_.model(), &DirectoryModel::changed, this, &DirectoryController::syncSelection);
+  connect(&navigation_.model(), &DirectoryModel::changed, this, &DirectoryController::updateDirectoryState);
+  connect(&navigation_.model(), &DirectoryModel::shutdownFinished, this,
+          [this] { lifecycle_.workerFinished(&navigation_.model()); });
+  connect(&navigation_.model(), &DirectoryModel::locationResolved, devices_, &DevicesModel::resolvedLocation);
+  connect(&navigation_.model(), &DirectoryModel::restoreValidated, this, &DirectoryController::handleRestoreValidated);
   connect(&places_, &PlacesModel::bookmarkRecheckResolved, this, &DirectoryController::handleBookmarkRecheckResolved);
-  connect(&navigation_.model_, &DirectoryModel::loadSucceeded, this,
+  connect(&navigation_.model(), &DirectoryModel::loadSucceeded, this,
           [this](const QString& path, LocationClassifier::Classification classification) {
-            lifecycle_.last_location_tracker_.recordLoad(path, classification);
+            lifecycle_.recordLoad(path, classification);
           });
   connect(&finder_, &PathFinderModel::shutdownFinished, this, [this] { lifecycle_.workerFinished(&finder_); });
   connect(&preview_, &PreviewService::shutdownFinished, this, [this] { lifecycle_.workerFinished(&preview_); });
+  connect(this, &DirectoryController::quickLookOpenChanged, this, &DirectoryController::updateInteraction);
   connect(&vim_, &VimModeController::changed, this, &DirectoryController::updateInteraction);
   connect(&tasks_, &TaskManager::changed, this, [this] {
     if (tasks_.hasPrompt()) {
       commands_.reset();
-      setQuickLookOpen(false);
+      preview_selection_.setQuickLookOpen(false);
     }
     updateInteraction();
   });
@@ -88,27 +87,19 @@ DirectoryController::DirectoryController(HoloNight::System::StorageController* s
     // In addition to (not instead of) the existing QFileSystemWatcher-driven refresh, so the
     // listing updates deterministically right after a paste/trash rather than only whenever the
     // watcher happens to coalesce a filesystem event.
-    if (affectedDirs.contains(navigation_.current_path_)) {
-      navigation_.model_.refresh();
+    if (affectedDirs.contains(navigation_.currentPath())) {
+      navigation_.model().refresh();
     }
   });
-  connect(&navigation_.proxy_, &QAbstractItemModel::rowsInserted, this, &DirectoryController::listingChanged);
-  connect(&navigation_.proxy_, &QAbstractItemModel::rowsRemoved, this, &DirectoryController::listingChanged);
-  connect(&navigation_.proxy_, &QAbstractItemModel::modelReset, this, &DirectoryController::listingChanged);
-  connect(&navigation_.proxy_, &QAbstractItemModel::layoutChanged, this, &DirectoryController::listingChanged);
-  connect(&navigation_.proxy_, &QAbstractItemModel::dataChanged, this, &DirectoryController::listingChanged);
-  connect(&navigation_.watcher_, &QFileSystemWatcher::directoryChanged, this, [this](const QString& path) {
-    finder_.invalidatePaths({path});
-    ++preview_selection_.preview_revision_;
-    syncPreviewTarget();
-    navigation_.model_.refresh();
-  });
-  connect(&navigation_.watcher_, &QFileSystemWatcher::fileChanged, this, [this](const QString& path) {
-    finder_.invalidatePaths({path});
-    ++preview_selection_.preview_revision_;
-    syncPreviewTarget();
-    navigation_.model_.refresh();
-  });
+  connect(&navigation_.listing(), &QAbstractItemModel::rowsInserted, this, &DirectoryController::listingChanged);
+  connect(&navigation_.listing(), &QAbstractItemModel::rowsRemoved, this, &DirectoryController::listingChanged);
+  connect(&navigation_.listing(), &QAbstractItemModel::modelReset, this, &DirectoryController::listingChanged);
+  connect(&navigation_.listing(), &QAbstractItemModel::layoutChanged, this, &DirectoryController::listingChanged);
+  connect(&navigation_.listing(), &QAbstractItemModel::dataChanged, this, &DirectoryController::listingChanged);
+}
+void DirectoryController::invalidatePath(const QString& path) {
+  finder_.invalidatePaths({path});
+  preview_selection_.invalidate();
 }
 void DirectoryController::setStatusMessage(const QString& message) {
   if (status_message_ != message) {
@@ -129,14 +120,6 @@ void DirectoryController::setTrashView(bool active) {
     updateHistory();
     updateInteraction();
     emit locationChanged();
-  }
-}
-void DirectoryController::setQuickLookOpen(bool open) {
-  if (quickLookOpen() != open) {
-    preview_selection_.quick_look_open_ = open;
-    preview_.setQuickLookActive(open);
-    updateInteraction();
-    emit quickLookOpenChanged();
   }
 }
 void DirectoryController::updateHistory() {
@@ -197,7 +180,7 @@ void DirectoryController::activateBreadcrumb(int index) {
   if (!sidebarActivationEnabled()) {
     return;
   }
-  const auto path = breadcrumbs_.nativePathAt(index);
+  const auto path = navigation_.breadcrumbPath(index);
   if (!path.isEmpty()) {
     open(QFile::decodeName(path));
   }
@@ -226,7 +209,6 @@ void DirectoryController::openInternal(const QString& requestedPath, const QStri
   }
   navigation_.openInternal(requestedPath, fallbackReason, restoreName, recordHistory);
 }
-QString DirectoryController::outgoingCursorName() const { return navigation_.outgoingCursorName(); }
 bool DirectoryController::historyNavigationEnabled() const { return sidebarActivationEnabled() && !finder_open_; }
 bool DirectoryController::canGoUp() const {
   return !trash_view_ && !currentPath().isEmpty() && !QDir(currentPath()).isRoot();
@@ -241,12 +223,10 @@ void DirectoryController::setIconView(bool icons) {
   if (!transfersEnabled() || icons == icon_view_) {
     return;
   }
-  const QPersistentModelIndex source = listing()->mapToSource(listing()->index(cursorRow(), 0));
+  const QPersistentModelIndex source = navigation_.currentSourceIndex();
   icon_view_ = icons;
-  const auto target = listing()->mapFromSource(source);
-  navigation_.cursor_.setIndex(target.isValid() ? target.row() : 0);
-  ++editing_.listing_revision_;
-  vim_.updateSearchPositions(entryNameAt(cursorRow()));
+  navigation_.restoreCursor(source);
+  editing_.presentationChanged();
   emit iconViewChanged();
   updateCursor();
 }
@@ -296,28 +276,19 @@ void DirectoryController::navigateParent() { navigation_.navigateParent(); }
 void DirectoryController::openEntry(int proxyRow) { navigation_.openEntry(proxyRow); }
 void DirectoryController::toggleHidden() {
   if (vim_.currentMode() != VimModeController::Mode::Insert) {
-    navigation_.proxy_.setHiddenVisible(!navigation_.proxy_.hiddenVisible());
+    navigation_.listing().setHiddenVisible(!navigation_.listing().hiddenVisible());
   }
 }
 void DirectoryController::toggleSortDirection() {
   if (vim_.currentMode() != VimModeController::Mode::Insert) {
-    navigation_.proxy_.setSortDescending(!navigation_.proxy_.sortDescending());
+    navigation_.listing().setSortDescending(!navigation_.listing().sortDescending());
   }
 }
 
 void DirectoryController::setCursorRow(qint64 row) { navigation_.setCursorRow(row); }
-void DirectoryController::clampCursorRow() { navigation_.clampCursorRow(); }
 bool DirectoryController::canPreviewSelection() const { return preview_selection_.canPreviewSelection(); }
 void DirectoryController::copyCursorPath() {
-  QString path = navigation_.current_path_;
-  const int row = navigation_.cursor_.index();
-  if (directoryError().isEmpty() && row >= 0 && row < navigation_.proxy_.rowCount()) {
-    const auto sourceIndex = navigation_.proxy_.mapToSource(navigation_.proxy_.index(row, 0));
-    const auto rowPath = navigation_.model_.data(sourceIndex, DirectoryModel::PathRole).toString();
-    if (!rowPath.isEmpty()) {
-      path = rowPath;
-    }
-  }
+  const auto path = navigation_.cursorPath();
   if (path.isEmpty()) {
     return;
   }
@@ -327,15 +298,7 @@ void DirectoryController::copyCursorPath() {
   setStatusMessage(tr("Copied path: %1").arg(path));
 }
 QString DirectoryController::cursorPath() const {
-  QString path = navigation_.current_path_;
-  const int row = navigation_.cursor_.index();
-  if (directoryError().isEmpty() && row >= 0 && row < navigation_.proxy_.rowCount()) {
-    const auto sourceIndex = navigation_.proxy_.mapToSource(navigation_.proxy_.index(row, 0));
-    const auto rowPath = navigation_.model_.data(sourceIndex, DirectoryModel::PathRole).toString();
-    if (!rowPath.isEmpty()) {
-      path = rowPath;
-    }
-  }
+  auto path = navigation_.cursorPath();
   const QString home = QDir::cleanPath(QDir::homePath());
   if (path == home) {
     return QStringLiteral("~/");
@@ -348,7 +311,6 @@ QString DirectoryController::cursorPath() const {
 QString DirectoryController::entryNameAt(int proxyRow) const { return navigation_.entryNameAt(proxyRow); }
 void DirectoryController::beginRename(VimModeController::InsertKind kind) { editing_.beginRename(kind); }
 void DirectoryController::beginCreate(VimModeController::InsertKind kind) { editing_.beginCreate(kind); }
-void DirectoryController::removeActivePlaceholderIfAny() { editing_.removeActivePlaceholderIfAny(); }
 
 QStringList DirectoryController::collectVisualSelectionPaths() const {
   QStringList paths;
@@ -361,9 +323,8 @@ void DirectoryController::yankOrCut(bool cut, bool wholeVisualSelection) {
   QStringList paths;
   if (vim_.selectedCount() > 0) {
     paths = collectVisualSelectionPaths();
-  } else if (navigation_.cursor_.index() >= 0 && navigation_.cursor_.index() < navigation_.proxy_.rowCount()) {
-    const auto sourceIndex = navigation_.proxy_.mapToSource(navigation_.proxy_.index(navigation_.cursor_.index(), 0));
-    const auto path = navigation_.model_.data(sourceIndex, DirectoryModel::NativePathRole).toByteArray();
+  } else {
+    const auto path = navigation_.currentSourceIndex().data(DirectoryModel::NativePathRole).toByteArray();
     if (!path.isEmpty() && entryNameAt(cursorRow()) != u"..") {
       paths = {operationPath(path)};
     }
@@ -378,25 +339,24 @@ void DirectoryController::yankOrCut(bool cut, bool wholeVisualSelection) {
   register_.cut = cut;
 }
 void DirectoryController::pasteRegister() {
-  if (register_.paths.isEmpty() || navigation_.current_path_.isEmpty()) {
+  if (register_.paths.isEmpty() || navigation_.currentPath().isEmpty()) {
     return;
   }
   const auto paths = register_.paths;
   const bool cut = register_.cut;
   if (cut) {
     register_.clear();  // REQ-F-008: cleared synchronously with this keypress, not on completion
-    tasks_.enqueueMove(paths, navigation_.current_path_);
+    tasks_.enqueueMove(paths, navigation_.currentPath());
   } else {
-    tasks_.enqueueCopy(paths, navigation_.current_path_);
+    tasks_.enqueueCopy(paths, navigation_.currentPath());
   }
 }
 void DirectoryController::requestTrash(bool wholeVisualSelection) {
   QStringList paths;
   if (vim_.selectedCount() > 0) {
     paths = collectVisualSelectionPaths();
-  } else if (navigation_.cursor_.index() >= 0 && navigation_.cursor_.index() < navigation_.proxy_.rowCount()) {
-    const auto sourceIndex = navigation_.proxy_.mapToSource(navigation_.proxy_.index(navigation_.cursor_.index(), 0));
-    const auto path = navigation_.model_.data(sourceIndex, DirectoryModel::NativePathRole).toByteArray();
+  } else {
+    const auto path = navigation_.currentSourceIndex().data(DirectoryModel::NativePathRole).toByteArray();
     if (!path.isEmpty() && entryNameAt(cursorRow()) != u"..") {
       paths = {operationPath(path)};
     }
@@ -425,8 +385,8 @@ void DirectoryController::syncSelection() {
   }
   vim_.selection()->setVisibleEntries(visible, ineligible);
   QList<QByteArray> available;
-  for (int row = 0; row < navigation_.model_.rowCount(); ++row) {
-    available.append(navigation_.model_.index(row, 0).data(DirectoryModel::NativePathRole).toByteArray());
+  for (int row = 0; row < navigation_.model().rowCount(); ++row) {
+    available.append(navigation_.model().index(row, 0).data(DirectoryModel::NativePathRole).toByteArray());
   }
   vim_.selection()->reconcile(available, !scanning() && directoryError().isEmpty());
 }
@@ -440,15 +400,9 @@ void DirectoryController::updateSearchQuery(const QString& query) { editing_.upd
 void DirectoryController::commitSearchEditing() { editing_.commitSearchEditing(); }
 void DirectoryController::cancelSearchEditing() { editing_.cancelSearchEditing(); }
 void DirectoryController::resetForNavigation() {
-  vim_.cancelInsert();
-  removeActivePlaceholderIfAny();
-  navigation_.proxy_.setEditing(false);
-  vim_.exitVisual();
-  vim_.resetSearch();
-  editing_.pre_search_name_.clear();
+  editing_.resetForNavigation();
   commands_.reset();
-  setQuickLookOpen(false);
-  ++editing_.listing_revision_;
+  preview_selection_.setQuickLookOpen(false);
 }
 void DirectoryController::syncPreviewTarget() { preview_selection_.syncPreviewTarget(); }
 
@@ -460,8 +414,11 @@ void DirectoryController::openRestoreCandidate(const QString& path) { navigation
 void DirectoryController::handleRestoreValidated(const QString& path, RestoreOutcome outcome) {
   navigation_.handleRestoreValidated(path, outcome);
 }
-void DirectoryController::saveState() { lifecycle_.saveState(); }
-void DirectoryController::shutdown() { lifecycle_.shutdown(); }
+void DirectoryController::shutdown() {
+  lifecycle_.shutdown();
+  updateDirectoryState();
+  updateInteraction();
+}
 
 int DirectoryController::takeCount() { return commands_.takeCount(); }
 bool DirectoryController::handleKey(const QString& key) {
@@ -530,7 +487,7 @@ void DirectoryController::execute(const FileCommand& command) {
       break;
     case Kind::ToggleQuickLook:
     case Kind::CloseQuickLook:
-      setQuickLookOpen(command.kind == Kind::ToggleQuickLook && !quickLookOpen());
+      preview_selection_.setQuickLookOpen(command.kind == Kind::ToggleQuickLook && !quickLookOpen());
       break;
     case Kind::MoveQuickLookLine:
       // Only the viewer's current line moves; the listing did not change, so keep the same target.
@@ -571,9 +528,7 @@ void DirectoryController::execute(const FileCommand& command) {
       beginCreate(VimModeController::InsertKind::CreateAbove);
       break;
     case Kind::Search:
-      cancelPendingRestore();
-      editing_.pre_search_name_ = entryNameAt(cursorRow());
-      vim_.enterSearch(cursorRow());
+      editing_.beginSearch();
       break;
     case Kind::NextMatch:
     case Kind::PreviousMatch: {
@@ -619,13 +574,14 @@ bool DirectoryController::transfersEnabled() const {
   return !trash_view_ &&
          (mode == VimModeController::Mode::Normal || mode == VimModeController::Mode::Visual ||
           mode == VimModeController::Mode::Mark) &&
-         !tasks_.hasPrompt() && !quickLookOpen() && !finder_open_ && !lifecycle_.started_ && directoryError().isEmpty();
+         !tasks_.hasPrompt() && !quickLookOpen() && !finder_open_ && !lifecycle_.started() &&
+         directoryError().isEmpty();
 }
 QString DirectoryController::dragUriList(int row) const {
   if (!transfersEnabled()) {
     return {};
   }
-  const auto source = navigation_.proxy_.index(row, 0);
+  const auto source = navigation_.listing().index(row, 0);
   if (!source.isValid() || source.data(DirectoryModel::NativePathRole).toByteArray().isEmpty() ||
       entryNameAt(row) == u"..") {
     return {};
@@ -644,7 +600,7 @@ QString DirectoryController::dragUriList(int row) const {
   return result;
 }
 QString DirectoryController::dropDestination(int row) const {
-  const auto index = navigation_.proxy_.index(row, 0);
+  const auto index = navigation_.listing().index(row, 0);
   if (index.isValid() && index.data(DirectoryModel::IsDirRole).toBool()) {
     const auto path = index.data(DirectoryModel::PathRole).toString();
     if (!path.isEmpty()) {

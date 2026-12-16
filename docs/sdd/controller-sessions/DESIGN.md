@@ -26,3 +26,14 @@ Publish simple values at guarded writes. Compare derived groups against their la
 ## Acceptance
 
 Run controller, editing, history, watcher, device, session persistence, shutdown and QML interaction tests followed by full native CTest. Signal spies check pruning, no-op writes, modal guards, shutdown and the absence of unrelated cursor and preview changes. Compare opt-in preview scenarios on the same runtime. Native Wayland rendering and focus require operator verification.
+
+## Session boundaries
+
+DirectoryController owns four ordinary C++ objects in dependency order. The other sessions receive NavigationSession by reference and use its public operations. No session grants production friendship. NavigationSession alone can call private controller coordination methods for navigation reset, invalidation and publication. The test access struct can still supply deterministic workers and inspect history.
+
+* NavigationSession owns the model, proxy, breadcrumbs, history, restore guards and watcher. It resolves the current source index, restores a persistent source across presentation changes and replaces the single watched file. An empty target detaches the old watch.
+* EditingSession owns the active placeholder, insert cleanup, pre-search identity and listing revisions. Navigation resets editing without starting a refresh of the outgoing directory.
+* PreviewSelection owns the selected path, invalidation revision and Quick Look transitions. It updates the service before announcing an overlay change. The coordinator updates interaction eligibility on that signal.
+* SessionLifecycle records accepted local loads and captures all pending workers before requesting shutdown. It persists the last location once after all workers finish. The controller publishes resulting directory and interaction changes.
+
+Check the generated QML type metadata against the notification revision. Run the same acceptance suite with particular attention to invalid selections, placeholder removal, pending restores, device recovery and duplicate worker completion.
