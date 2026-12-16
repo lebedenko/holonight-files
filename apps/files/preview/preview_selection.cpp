@@ -37,7 +37,6 @@ void PreviewSelection::syncPreviewTarget() {
   const auto mode = controller_.navigation_.model_.data(sourceIndex, DirectoryModel::ModeRole).toUInt();
   if (S_ISREG(mode) && !controller_.navigation_.watcher_.files().contains(path)) {
     controller_.navigation_.watcher_.addPath(path);
-    emit controller_.navigated();
   }
   const auto entryName = controller_.navigation_.model_.data(sourceIndex, DirectoryModel::NameRole).toString();
 

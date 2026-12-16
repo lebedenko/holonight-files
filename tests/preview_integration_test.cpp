@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QScopeGuard>
 #include <QSemaphore>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -162,9 +163,17 @@ TEST(PreviewIntegration, SelectedFileEditsPermissionsReplacementRenameAndDeletio
   ASSERT_TRUE(dir.isValid());
   const auto path = writeSmallText(dir, "selected.txt");
   DirectoryController controller{files_test::imageRuntime};
+  files_test::writeSmallText(dir, "first.txt");
+  QSignalSpy navigated(&controller, &DirectoryController::navigated);
   controller.open(dir.path());
   ASSERT_TRUE(settled(controller));
-  controller.handleKey("j");  // move to selected.txt
+  EXPECT_EQ(navigated.count(), 1);
+  navigated.clear();
+  controller.handleKey("j");
+  ASSERT_EQ(controller.preview()->name(), "selected.txt");
+  EXPECT_TRUE(navigated.isEmpty());
+  ASSERT_TRUE(QFile::remove(dir.filePath("first.txt")));
+  ASSERT_TRUE(QTest::qWaitFor([&] { return controller.listing()->rowCount() == 1; }));
   ASSERT_TRUE(previewSettled(controller));
   const auto replaceText = [&](const QString& filePath, const QByteArray& bytes) {
     QFile file(filePath);
@@ -191,6 +200,7 @@ TEST(PreviewIntegration, SelectedFileEditsPermissionsReplacementRenameAndDeletio
   ASSERT_TRUE(QFile::remove(renamed));
   ASSERT_TRUE(QTest::qWaitFor([&] { return !controller.preview()->hasEntry(); }));
   EXPECT_FALSE(controller.quickLookOpen());
+  EXPECT_TRUE(navigated.isEmpty());
 }
 
 class PendingQuickLook : public testing::TestWithParam<bool> {};
