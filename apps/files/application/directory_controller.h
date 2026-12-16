@@ -118,8 +118,8 @@ class DirectoryController : public QObject {
   Q_INVOKABLE void navigateInto(int proxyRow);
   Q_INVOKABLE void navigateParent();
   Q_INVOKABLE void openEntry(int proxyRow);
-  // Header buttons: always one step, discarding any pending vim count (REQ-F-033).
   [[nodiscard]] bool trashView() const { return trash_view_; }
+  // Header buttons: always one step, discarding any pending vim count (REQ-F-033).
   Q_INVOKABLE void goBack();
   Q_INVOKABLE void goForward();
   // Ctrl+O / Ctrl+I: consume the pending vim count as the step count (REQ-F-007/011/023).
@@ -127,12 +127,12 @@ class DirectoryController : public QObject {
   Q_INVOKABLE void navigateHistoryForward();
   Q_INVOKABLE void toggleHidden();
   Q_INVOKABLE void toggleSortDirection();
+  Q_INVOKABLE void resetNavigationInput() { commands_.reset(); }
   // Returns true when key was recognized and consumed. key is either the raw event.text (e.g.
   // "j", "5", "G") or a synthetic name QML supplies for non-printable keys ("Return"). Returns
   // false while INSERT/SEARCH hold keyboard focus on their own text field (REQ-C-001) — QML never
   // routes those fields' key events through here in the first place, but handleKey() still needs
   // to be a safe no-op if it were called (e.g. from a stale connection).
-  Q_INVOKABLE void resetNavigationInput() { commands_.reset(); }
   Q_INVOKABLE bool handleKey(const QString& key);
   // INSERT — bound to the inline editor's text field (DirectoryListing.qml).
   Q_INVOKABLE void updateInsertText(const QString& text);

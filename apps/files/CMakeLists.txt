@@ -67,7 +67,6 @@ add_library(files-private STATIC
   state/state_store.h
 )
 target_include_directories(files-private PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
-  "${CMAKE_CURRENT_SOURCE_DIR}/storage"
   "${CMAKE_CURRENT_SOURCE_DIR}/application"
   "${CMAKE_CURRENT_SOURCE_DIR}/browsing"
   "${CMAKE_CURRENT_SOURCE_DIR}/operations"

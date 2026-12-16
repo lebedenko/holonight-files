@@ -103,7 +103,7 @@ int main(int argc, char* argv[]) {
   if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first())) {
     QObject::connect(
         window, &QQuickWindow::frameSwapped, &controller, [&controller] { controller.finder()->warmUp(); },
-        Qt::QueuedConnection);
+        static_cast<Qt::ConnectionType>(Qt::QueuedConnection | Qt::SingleShotConnection));
   }
 #ifdef FILES_NATIVE_PREVIEW_LAB
   observer.attach(engine.rootObjects().first());
