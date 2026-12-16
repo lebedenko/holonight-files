@@ -24,6 +24,7 @@ class VimModeController : public QObject {
   Q_PROPERTY(Mode currentMode READ currentMode NOTIFY changed)
 
   Q_PROPERTY(int visualAnchorRow READ visualAnchorRow NOTIFY changed)
+  Q_PROPERTY(bool hasSelectionContext READ hasSelectionContext NOTIFY changed)
   Q_PROPERTY(int selectedCount READ selectedCount NOTIFY changed)
 
   Q_PROPERTY(int editingRow READ editingRow NOTIFY changed)
@@ -73,6 +74,9 @@ class VimModeController : public QObject {
   // VISUAL — REQ-F-018 through REQ-F-023
   [[nodiscard]] int visualAnchorRow() const { return selection_.anchorRow(); }
   [[nodiscard]] int selectedCount() const;
+  [[nodiscard]] bool hasSelectionContext() const {
+    return selectedCount() > 0 || currentMode() == Mode::Mark || currentMode() == Mode::Visual;
+  }
   Q_INVOKABLE [[nodiscard]] bool isRowSelected(int row) const;
   Q_INVOKABLE void enterVisual(int currentRow);
   Q_INVOKABLE void extendVisual(int newRow);

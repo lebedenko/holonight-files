@@ -11,6 +11,10 @@ Item {
     id: root
 
     required property DirectoryController controller
+    ListingKeys {
+        id: listingKeys
+        controller: root.controller
+    }
     function focusListing(): void {
         listView.forceActiveFocus(Qt.TabFocusReason);
     }
@@ -184,18 +188,9 @@ Item {
             }
             onVisibleRowsChanged: root.controller.setViewportRows(visibleRows)
             Keys.priority: Keys.BeforeItem
-            Keys.onShortcutOverride: event => {
-                if (InspectionKeys.overrideShortcut(event.key, false, (root.controller.vim.selectedCount > 0 || root.controller.vim.currentMode === VimModeController.Mark || root.controller.vim.currentMode === VimModeController.Visual)))
-                    event.accepted = true;
-            }
-            Keys.onPressed: event => {
-                if (InspectionKeys.press(event.key, event.text, event.modifiers, event.isAutoRepeat, root.controller, false))
-                    event.accepted = true;
-            }
-            Keys.onReleased: event => {
-                if (InspectionKeys.release(event.key))
-                    event.accepted = true;
-            }
+            Keys.onShortcutOverride: event => listingKeys.overrideShortcut(event)
+            Keys.onPressed: event => listingKeys.press(event)
+            Keys.onReleased: event => listingKeys.release(event)
             Connections {
                 target: root.controller
                 function onNavigated(): void {
@@ -352,18 +347,9 @@ Item {
                 }
 
                 Keys.priority: Keys.BeforeItem
-                Keys.onShortcutOverride: event => {
-                    if (InspectionKeys.overrideShortcut(event.key, false, (root.controller.vim.selectedCount > 0 || root.controller.vim.currentMode === VimModeController.Mark || root.controller.vim.currentMode === VimModeController.Visual)))
-                        event.accepted = true;
-                }
-                Keys.onPressed: event => {
-                    if (InspectionKeys.press(event.key, event.text, event.modifiers, event.isAutoRepeat, root.controller, false))
-                        event.accepted = true;
-                }
-                Keys.onReleased: event => {
-                    if (InspectionKeys.release(event.key))
-                        event.accepted = true;
-                }
+                Keys.onShortcutOverride: event => listingKeys.overrideShortcut(event)
+                Keys.onPressed: event => listingKeys.press(event)
+                Keys.onReleased: event => listingKeys.release(event)
 
                 TapHandler {
                     id: selectionTap

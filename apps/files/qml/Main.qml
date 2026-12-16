@@ -14,6 +14,12 @@ HnApplicationWindow {
     objectName: "filesWindow"
     required property DirectoryController controller
     property FilesPreferences preferences: null
+    readonly property bool vimNavigation: HnInputPreferences.vimNavigation
+    readonly property bool historyEnabled: !headerBar.editingLocation && controller.historyNavigationEnabled
+    readonly property bool navigationEnabled: historyEnabled && !pathFinder.visible
+    readonly property bool panelFocusEnabled: navigationEnabled && vimNavigation
+    readonly property bool windowShortcutsEnabled: !headerBar.editingLocation && !pathFinder.visible && !controller.tasks.hasPrompt
+    readonly property bool normalShortcutsEnabled: windowShortcutsEnabled && controller.vim.currentMode === VimModeController.Normal
     property real sidebarWidth: 220
     width: 1000
     height: 700
@@ -40,36 +46,36 @@ HnApplicationWindow {
     Shortcut {
         sequence: "Ctrl+H"
         context: Qt.WindowShortcut
-        enabled: !headerBar.editingLocation && HnInputPreferences.vimNavigation && window.controller.historyNavigationEnabled && !pathFinder.visible && window.controller.vim.currentMode === VimModeController.Normal
+        enabled: window.panelFocusEnabled
         onActivated: window.routePanelFocus("left")
     }
     Shortcut {
         sequence: "Ctrl+J"
         context: Qt.WindowShortcut
-        enabled: !headerBar.editingLocation && HnInputPreferences.vimNavigation && window.controller.historyNavigationEnabled && !pathFinder.visible && window.controller.vim.currentMode === VimModeController.Normal
+        enabled: window.panelFocusEnabled
         onActivated: window.routePanelFocus("down")
     }
     Shortcut {
         sequence: "Ctrl+K"
         context: Qt.WindowShortcut
-        enabled: !headerBar.editingLocation && HnInputPreferences.vimNavigation && window.controller.historyNavigationEnabled && !pathFinder.visible && window.controller.vim.currentMode === VimModeController.Normal
+        enabled: window.panelFocusEnabled
         onActivated: window.routePanelFocus("up")
     }
     Shortcut {
         sequence: "Ctrl+L"
         context: Qt.WindowShortcut
-        enabled: !headerBar.editingLocation && HnInputPreferences.vimNavigation && window.controller.historyNavigationEnabled && !pathFinder.visible && window.controller.vim.currentMode === VimModeController.Normal
+        enabled: window.panelFocusEnabled
         onActivated: window.routePanelFocus("right")
     }
 
     Shortcut {
-        sequences: HnInputPreferences.vimNavigation ? ["Alt+D"] : ["Ctrl+L", "Alt+D"]
-        enabled: !headerBar.editingLocation && !pathFinder.visible && window.controller.historyNavigationEnabled && window.controller.vim.currentMode === VimModeController.Normal
+        sequences: window.vimNavigation ? ["Alt+D"] : ["Ctrl+L", "Alt+D"]
+        enabled: window.navigationEnabled
         onActivated: headerBar.editLocation()
     }
     Shortcut {
         sequence: "Ctrl+H"
-        enabled: !window.controller.trashView && !headerBar.editingLocation && !HnInputPreferences.vimNavigation && !pathFinder.visible && window.controller.historyNavigationEnabled && window.controller.vim.currentMode === VimModeController.Normal
+        enabled: window.navigationEnabled && !window.vimNavigation && !window.controller.trashView
         onActivated: window.controller.toggleHidden()
     }
 
@@ -87,29 +93,29 @@ HnApplicationWindow {
     Shortcut {
         // Plain f is the first key of the `ff` file finder, so fullscreen lives on Ctrl+F.
         sequence: "Ctrl+F"
-        enabled: !headerBar.editingLocation && !pathFinder.visible && !window.controller.tasks.hasPrompt && window.controller.vim.currentMode === VimModeController.Normal
+        enabled: window.normalShortcutsEnabled
         onActivated: window.toggleFullscreen()
     }
     Shortcut {
         sequence: "Escape"
-        enabled: !headerBar.editingLocation && !window.controller.tasks.hasPrompt && !pathFinder.visible
+        enabled: window.windowShortcutsEnabled
         onActivated: window.leaveFullscreen()
     }
     Shortcut {
         sequence: "Q"
-        enabled: !headerBar.editingLocation && !pathFinder.visible && !window.controller.tasks.hasPrompt && window.controller.vim.currentMode === VimModeController.Normal
+        enabled: window.normalShortcutsEnabled
         onActivated: window.close()
     }
     Shortcut {
         // navigation-history REQ-F-020: matched by key code, so Ctrl+I is never mistaken for Tab.
         // Window context reaches it from the listing, a delegate editor or Quick Look alike.
         sequence: "Ctrl+O"
-        enabled: !headerBar.editingLocation && window.controller.historyNavigationEnabled
+        enabled: window.historyEnabled
         onActivated: window.controller.navigateHistoryBack()
     }
     Shortcut {
         sequence: "Ctrl+I"
-        enabled: !headerBar.editingLocation && window.controller.historyNavigationEnabled
+        enabled: window.historyEnabled
         onActivated: window.controller.navigateHistoryForward()
     }
     Shortcut {
@@ -121,7 +127,7 @@ HnApplicationWindow {
     }
     Shortcut {
         sequence: "Ctrl+Shift+C"
-        enabled: !headerBar.editingLocation && !pathFinder.visible && !window.controller.tasks.hasPrompt && window.controller.vim.currentMode !== VimModeController.Insert && window.controller.vim.currentMode !== VimModeController.Search
+        enabled: window.windowShortcutsEnabled && window.controller.vim.currentMode !== VimModeController.Insert && window.controller.vim.currentMode !== VimModeController.Search
         onActivated: window.controller.copyCursorPath()
     }
     Connections {

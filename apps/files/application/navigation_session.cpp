@@ -157,8 +157,7 @@ QString NavigationSession::entryNameAt(int proxyRow) const {
   return model_.data(proxy_.mapToSource(proxy_.index(proxyRow, 0)), DirectoryModel::NameRole).toString();
 }
 void NavigationSession::activateBookmark(int placesRow) {
-  if (controller_.vim_.currentMode() != VimModeController::Mode::Normal || controller_.tasks_.hasPrompt() ||
-      controller_.preview_selection_.quick_look_open_) {
+  if (!controller_.sidebarActivationEnabled()) {
     return;
   }
   if (const auto placeId = controller_.places_.recheckBookmark(placesRow); placeId != 0) {
@@ -167,8 +166,7 @@ void NavigationSession::activateBookmark(int placesRow) {
 }
 void NavigationSession::handleBookmarkRecheckResolved(quint64 placeId, const QString& path, bool available) {
   const auto dispatchSerial = bookmark_dispatch_navigation_serial_.take(placeId);
-  if (dispatchSerial != navigation_serial_ || controller_.vim_.currentMode() != VimModeController::Mode::Normal ||
-      controller_.tasks_.hasPrompt() || controller_.preview_selection_.quick_look_open_) {
+  if (dispatchSerial != navigation_serial_ || !controller_.sidebarActivationEnabled()) {
     return;  // Navigation or an interaction guard intervened while the check was pending.
   }
   if (available) {

@@ -15,6 +15,12 @@ using Action = VimModeController::InsertCommitAction;
 TEST(VimModeController, StartsInNormalMode) {
   VimModeController vim;
   EXPECT_EQ(vim.currentMode(), Mode::Normal);
+  EXPECT_FALSE(vim.hasSelectionContext());
+  vim.selection()->setVisibleEntries({"0"});
+  vim.selection()->beginMark(0);
+  EXPECT_TRUE(vim.hasSelectionContext());
+  vim.exitVisual();
+  EXPECT_FALSE(vim.hasSelectionContext());
 }
 
 TEST(VimModeController, VisualEnterExtendAndExit) {
@@ -22,6 +28,7 @@ TEST(VimModeController, VisualEnterExtendAndExit) {
   vim.selection()->setVisibleEntries({"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"});
   vim.enterVisual(5);
   EXPECT_EQ(vim.currentMode(), Mode::Visual);
+  EXPECT_TRUE(vim.hasSelectionContext());
   EXPECT_EQ(vim.visualAnchorRow(), 5);
   EXPECT_EQ(vim.selectedCount(), 1);
   EXPECT_TRUE(vim.isRowSelected(5));
