@@ -13,6 +13,9 @@ import xml.etree.ElementTree as ET
 
 
 def select(inventory, names, lane):
+    unknown = set(inventory) - {'portable', 'host'}
+    if unknown:
+        raise ValueError(f'Unknown test lanes: {unknown}')
     owners = {name: [] for name in names}
     for group, patterns in inventory.items():
         for pattern in patterns:
@@ -41,6 +44,10 @@ def verify_report(report, selected, lane, framework, *, require_all=False):
     cases = tree.findall('.//testcase')
     if framework == 'gtest':
         executed = {case.get('classname', '') + '.' + case.get('name', '') for case in cases}
+        if len(cases) != len(executed) or executed - set(selected):
+            raise ValueError('Duplicate or unexpected GoogleTest results')
+        if any(case.get('status') == 'notrun' for case in cases):
+            raise ValueError('Selected GoogleTest case did not run')
     else:
         executed = {case.get('name', '').split('(')[0] for case in cases}
     if not set(selected) <= executed:

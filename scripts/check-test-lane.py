@@ -67,6 +67,21 @@ class LaneTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 lane.select(inventory, ['A', 'B'], 'host')
 
+    def test_unreachable_lane_cannot_hide_cases(self):
+        inventory = {'portable': ['A'], 'host': ['B'], 'hots': ['C']}
+        with self.assertRaises(ValueError):
+            lane.select(inventory, ['A', 'B', 'C'], 'portable')
+
+    def test_gtest_report_matches_selection_exactly(self):
+        case = '<testcase classname="Suite" name="test"/>'
+        extra = '<testcase classname="Other" name="test"/>'
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / 'result.xml'
+            for body in (case + case, case + extra, case.replace('/>', ' status="notrun" result="suppressed"/>')):
+                with self.subTest(body=body), self.assertRaises(ValueError):
+                    report.write_text('<testsuites>' + body + '</testsuites>')
+                    lane.verify_report(report, ['Suite.test'], 'portable', 'gtest')
+
     def test_host_runtime_is_required_before_starting_tests(self):
         with tempfile.TemporaryDirectory() as directory:
             inventory = Path(directory) / 'lanes.json'
