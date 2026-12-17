@@ -159,15 +159,18 @@ the prefix. The selected cases do not exercise every installed QML plugin.
 
 #### Clang 23.1.7 and Qt 6.12.1 results
 
-| Case | Installed data-race reports | Instrumented data-race reports | Instrumented thread leaks |
+Counts are **data races / thread leaks**. The last two columns use the
+same instrumented prefix. Only the last uses the backported runtime.
+
+| Case | Installed | Instrumented | Instrumented + backport |
 | --- | ---: | ---: | ---: |
-| Queued round trip | 4 | 0 | 1 |
-| Worker lifecycle | 5 | 0 | 1 |
-| Pool shutdown | 1 | 0 | 1 |
-| TaskManager prompt cancellation | 15 | 0 | 1 |
-| PreviewService close and reopen | 11 | 0 | 2 |
-| DirectoryModel destruction | 9 | 0 | 1 |
-| PathFinderModel shutdown | 1 | 0 | 1 |
+| Queued round trip | 4 / 1 | 0 / 1 | 0 / 0 |
+| Worker lifecycle | 5 / 1 | 0 / 1 | 0 / 0 |
+| Pool shutdown | 1 / 1 | 0 / 1 | 0 / 0 |
+| TaskManager prompt cancellation | 15 / 1 | 0 / 1 | 0 / 0 |
+| PreviewService close and reopen | 11 / 2 | 0 / 2 | 0 / 0 |
+| DirectoryModel destruction | 9 / 1 | 0 / 1 | 0 / 0 |
+| PathFinderModel shutdown | 1 / 1 | 0 / 1 | 0 / 0 |
 
 The installed runs paired queued reads with capture construction in the
 round trip, lifecycle, task snapshots and directory cancellation state.
@@ -179,8 +182,8 @@ service thread and its session pool, both of which wait during teardown.
 Finder drains its pools and rejects late results. All four test bodies passed
 before sanitizer exit. No Files-owned race or lifetime defect was confirmed.
 
-**Strict TSan remains unresolved.** Configuration isolation and lane validation
-passed. All seven threaded cases failed on finished threads created through
+With the stock runtime, configuration isolation and lane validation passed.
+All seven threaded cases failed on finished threads created through
 `QThread::start`. This Qt build has `FEATURE_pthread_clockjoin=ON`. A separate
 diagnostic trace forwarding `pthread_clockjoin_np` to libc recorded successful
 joins in all seven cases. Clang's TSan executable exposes interceptors for
@@ -195,10 +198,125 @@ nm -D build/join | grep -E 'pthread_(clockjoin_np|timedjoin_np|join)'
 ```
 
 Both joins returned zero. The ordinary join exited successfully and the
-clock-based join reported a thread leak and exited 66. Retest with a runtime
-that recognizes this join. Keep the controls, application cases and leak
-detection enabled. Run `ctest --preset tsan --repeat until-fail:10` only
-after strict acceptance passes.
+clock-based join reported a thread leak and exited 66. Without the interceptor,
+TSan never records the successful join and still counts the thread as joinable.
+[LLVM commit 60cd43d2](https://github.com/llvm/llvm-project/commit/60cd43d2cecff2b9ca9bf6c45bccadb878f545d7)
+records the join on success and restores the thread ID on timeout or other
+failure. Its Linux regression covers synchronization and ID reuse on both
+realtime and monotonic clocks.
+
+#### Local compiler-rt backport for x86-64 Linux
+
+Start in Files with the instrumented prefix above. Use a fresh ignored
+directory for each comparison. This example uses Bash, glibc 2.31 or newer
+and matching Clang and llvm-config 23.1.7. Only the patch context differs
+around the newer C11 interceptors and glibc test versions. Because Git must
+relax context matching, verify the patched source before building.
+
+```sh
+set -e
+p=$PWD/build/instrumented/prefix
+mkdir build/clockjoin
+mkdir build/clockjoin/{files,src}
+git archive HEAD | tar -x -C build/clockjoin/files
+cd build/clockjoin
+repo=https://github.com/llvm/llvm-project
+curl -fLsS "$repo/releases/download/llvmorg-23.1.7/llvm-project-23.1.7.src.tar.xz" -o llvm.tar.xz
+curl -fLsS "$repo/commit/60cd43d2cecff2b9ca9bf6c45bccadb878f545d7.patch" -o join.patch
+echo 'dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c  llvm.tar.xz' | sha256sum -c
+tar -xf llvm.tar.xz -C src --strip-components=1 llvm-project-23.1.7.src/{compiler-rt,cmake,llvm/cmake,llvm/include}
+(cd src && GIT_CEILING_DIRECTORIES="$OLDPWD" git apply --no-index -C0 ../join.patch)
+sha256sum -c <<'HASHES'
+6101fe2500ee1d509d49aad7d8f8333f3167a7b9fd9db2fdb4104f7d0f53c0a7  src/compiler-rt/lib/tsan/rtl/tsan_interceptors_posix.cpp
+e5bf582ad99becbe799cda58a907bc6893f237f59194c2f1ccc623c55596290b  src/compiler-rt/test/lit.common.cfg.py
+e7c2b6dab8ed5106a397bbb74197d5bdfc07396929d416dcb7afc254cc02bd6e  src/compiler-rt/test/tsan/Linux/thread_clockjoin.c
+HASHES
+CC=clang CXX=clang++ cmake -S src/compiler-rt -B rt -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release -DLLVM_CMAKE_DIR="$(llvm-config --cmakedir)" \
+    -DCOMPILER_RT_SANITIZERS_TO_BUILD=tsan -DCOMPILER_RT_BUILD_BUILTINS=OFF \
+    -DCOMPILER_RT_BUILD_XRAY=OFF -DCOMPILER_RT_BUILD_LIBFUZZER=OFF \
+    -DCOMPILER_RT_BUILD_PROFILE=OFF -DCOMPILER_RT_BUILD_MEMPROF=OFF \
+    -DCOMPILER_RT_BUILD_ORC=OFF
+ninja -C rt tsan
+r=$PWD/resource
+mkdir -p "$r/lib"
+ln -s "$(clang -print-resource-dir)/include" "$r/include"
+ln -s "$PWD/rt/lib/linux" "$r/lib/linux"
+sha256sum llvm.tar.xz join.patch rt/lib/linux/*tsan* > SHA256SUMS
+```
+
+Validate independently before testing Files. The first two runs must return
+zero and the upstream regression must print `PASS` without sanitizer reports.
+The last two runs must each exit 66 with the indicated finding.
+
+```sh
+flags=(-resource-dir="$r" -g -O1 -pthread -fsanitize=thread -Wl,-t)
+clang++ "${flags[@]}" files/tooling/tsan_clockjoin.cpp -o join
+clang "${flags[@]}" -Isrc/compiler-rt/test src/compiler-rt/test/tsan/Linux/thread_clockjoin.c -o upstream
+cat > negative.cpp <<'CPP'
+#include <pthread.h>
+#include <cassert>
+volatile int shared;
+int main(int argc, char**) {
+  pthread_t t;
+  assert(!pthread_create(&t, nullptr, [](void*) -> void* {
+    shared = 1;
+    return nullptr;
+  }, nullptr));
+  if (argc > 1) {
+    shared = 2;
+    assert(!pthread_join(t, nullptr));
+  }
+}
+CPP
+clang++ "${flags[@]}" negative.cpp -o negative
+./join
+./join timed
+./upstream
+if ./negative >leak.log 2>&1; then exit 1; else test $? = 66; fi
+grep 'WARNING: ThreadSanitizer: thread leak' leak.log
+if ./negative race >race.log 2>&1; then exit 1; else test $? = 66; fi
+grep 'WARNING: ThreadSanitizer: data race' race.log
+```
+
+Keep the host tools on their usual library path. Pass the resource directory
+at executable link time so the preset can keep its compiler and compile flags.
+Check the linker trace for both TSan archives under `resource/lib/linux` and
+verify that each executable defines the interceptor.
+
+```sh
+export CMAKE_PREFIX_PATH="$p" QT_PLUGIN_PATH="$p/plugins"
+export QML_IMPORT_PATH="$p/lib/qt6/qml:$p/qml"
+export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+cd files
+cmake --preset tsan -DCMAKE_PREFIX_PATH="$p" -DQT_HOST_PATH=/usr \
+    -DQT_FORCE_FIND_TOOLS=ON -DCMAKE_BUILD_RPATH="$p/lib" \
+    -DCMAKE_EXE_LINKER_FLAGS="-resource-dir=$r -Wl,--disable-new-dtags,-t"
+cmake --build --preset tsan >../build.log 2>&1
+grep 'resource/lib/linux/libclang_rt.tsan' ../build.log
+for exe in ../{join,upstream,negative} build/tsan/tests/{files-smoke,files-tsan-controls}; do
+    nm -D "$exe" | grep ' T ___interceptor_pthread_clockjoin_np'
+done
+QT_DEBUG_PLUGINS=1 QML_IMPORT_TRACE=1 python3 scripts/diagnose-tsan.py
+task test:tsan
+ctest --preset tsan --repeat until-fail:10
+```
+
+**Strict acceptance passed with the instrumented prefix and backport.**
+At Files `2d50b7e`, diagnostics and strict CTest each passed 9/9. The repeat
+gate then passed all 90 executions, ten per case, with zero findings.
+Both join controls and LLVM's regression passed. The deliberate leak and
+race each reported the expected finding and exited 66. Linker traces and
+dynamic symbols confirmed the local runtime in both test binaries. The
+provider archives, Qt, QMarkdown and offscreen plugin resolved from the
+instrumented prefix. Host moc and qmlcachegen came from `/usr/lib/qt6`.
+
+To retire the backport, use a packaged Clang and compiler-rt containing
+the interceptor. Repeat the controls without `-resource-dir` and verify the
+packaged archives and interceptor. Use a fresh Files tree with the same
+instrumented prefix and omit `-resource-dir` from the linker flags too.
+Retire the override once diagnostics, strict acceptance and then the repeat
+gate pass. Keep thread leak detection enabled throughout.
 
 #### Files verification with the updated preview providers
 
