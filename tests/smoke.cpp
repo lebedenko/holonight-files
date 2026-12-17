@@ -1120,9 +1120,17 @@ TEST(Files, WindowAndKeyboard) {
   }
   window->requestActivate();
   ASSERT_TRUE(QTest::qWaitForWindowActive(window));
-  // Qt visibility changes synchronously; allow native configure events to arrive
-  // before another transition or a restoration assertion.
-  const auto settle = [] { QTest::qWait(250); };
+  const auto settle = [window] {
+    // Native configure events can arrive after Qt changes visibility. Offscreen
+    // has no window manager, so wait only for the next Qt Quick frame.
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen")) {
+      QSignalSpy frame(window, &QQuickWindow::afterAnimating);
+      window->update();
+      EXPECT_TRUE(QTest::qWaitFor([&] { return !frame.isEmpty(); }, 1000));
+    } else {
+      QTest::qWait(250);
+    }
+  };
   settle();
   const auto initial_geometry = window->geometry();
   const auto initial_visibility = window->visibility();

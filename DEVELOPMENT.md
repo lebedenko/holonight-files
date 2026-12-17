@@ -6,6 +6,12 @@ CMake reports missing packages and never downloads them. Use `cmake --preset dev
 The development preset enables tests; `release` stages optimized builds.
 clangd uses `build/dev/compile_commands.json`.
 
+For local acceptance, run `task test`, `task check`, `task test:asan` and
+`task test:isolated` sequentially. See CONTRIBUTING.md for the isolated runtime
+arguments. Run coverage separately. Concurrent builds can exhaust the 180-second
+`files-smoke` timeout. To investigate a slow run, finish `task build` first, then
+run `ctest --preset dev -R '^files-smoke$' -V` for suite and case timings.
+
 `task run` builds and launches through `build/<preset>/run-files`, which uses the
 QML provider paths configured by CMake, matching tooling and tests. Pass application
 arguments with `task run CLI_ARGS='/path/to/folder'`. Directly launching the build
