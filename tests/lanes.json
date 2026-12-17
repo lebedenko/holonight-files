@@ -96,6 +96,7 @@
     "DirectoryController.QuickLookSwallowsEveryOtherKeyWithoutMovingAnything",
     "DirectoryController.RenameDirectoriesAndLinksUsesCapturedPathsAndNeverOverwrites",
     "DirectoryController.RenamedDirectoryDetectedAsMissingOnTraversal",
+    "DirectoryController.RestoreAndRenameDistinguishIdenticalDisplayNames",
     "DirectoryController.RestoreAppliedOnLoadCompletionToNamedRow",
     "DirectoryController.RestoreCandidateThatIsLocalOpensWithoutReason",
     "DirectoryController.RestoreFallsBackToRowZeroWhenTargetNotVisible",

@@ -12,6 +12,7 @@
 #include <sys/stat.h>
 
 void EditingSession::resetForNavigation() {
+  edit_source_path_.clear();
   controller_.vim()->cancelInsert();
   removeActivePlaceholderIfAny();
   navigation_.listing().setEditing(false);
@@ -22,7 +23,7 @@ void EditingSession::resetForNavigation() {
 }
 void EditingSession::beginSearch() {
   navigation_.cancelPendingRestore();
-  pre_search_name_ = navigation_.entryNameAt(controller_.cursorRow());
+  pre_search_name_ = navigation_.nativeNameAt(controller_.cursorRow());
   controller_.vim()->enterSearch(controller_.cursorRow());
 }
 void EditingSession::presentationChanged() {
@@ -33,7 +34,8 @@ void EditingSession::beginRename(VimModeController::InsertKind kind) {
   // Entering a mode commits to the current cursor; suspendUpdates() below would otherwise settle
   // the partial listing and apply the restore under the editor.
   navigation_.cancelPendingRestore();
-  if (!navigation_.currentSourceIndex().isValid()) {
+  edit_source_path_ = navigation_.currentSourceIndex().data(DirectoryModel::NativePathRole).toByteArray();
+  if (edit_source_path_.isEmpty()) {
     return;  // nothing selected to rename; the key is still consumed by the caller
   }
   navigation_.listing().setEditing(true);
@@ -86,13 +88,12 @@ void EditingSession::commitInsertEditing() {
   switch (commit.action) {
     case VimModeController::InsertCommitAction::Touch: {
       const std::array<timespec, 2> times{{{.tv_sec = 0, .tv_nsec = UTIME_OMIT}, {.tv_sec = 0, .tv_nsec = UTIME_NOW}}};
-      succeeded =
-          ::utimensat(AT_FDCWD, QFile::encodeName(commit.old_path).constData(), times.data(), AT_SYMLINK_NOFOLLOW) == 0;
+      succeeded = ::utimensat(AT_FDCWD, edit_source_path_.constData(), times.data(), AT_SYMLINK_NOFOLLOW) == 0;
       operationError = succeeded ? 0 : errno;
       break;
     }
     case VimModeController::InsertCommitAction::Rename: {
-      succeeded = ::renameat2(AT_FDCWD, QFile::encodeName(commit.old_path).constData(), AT_FDCWD,
+      succeeded = ::renameat2(AT_FDCWD, edit_source_path_.constData(), AT_FDCWD,
                               QFile::encodeName(commit.new_path).constData(), RENAME_NOREPLACE) == 0;
       operationError = succeeded ? 0 : errno;
       break;
@@ -130,6 +131,7 @@ void EditingSession::commitInsertEditing() {
 
   controller_.finder()->invalidatePaths({navigation_.currentPath()});
   const bool wasCreate = controller_.vim()->editingIsCreate();
+  edit_source_path_.clear();
   controller_.vim()->reportCommitSucceeded();
   if (wasCreate) {
     // The now-real entry reappears via the immediate refresh below; remove the stand-in first so
@@ -140,6 +142,7 @@ void EditingSession::commitInsertEditing() {
   navigation_.model().resumeUpdates();
 }
 void EditingSession::cancelInsertEditing() {
+  edit_source_path_.clear();
   controller_.vim()->cancelInsert();
   removeActivePlaceholderIfAny();
   navigation_.listing().setEditing(false);
@@ -184,7 +187,7 @@ void EditingSession::commitSearchEditing() { controller_.vim()->commitSearch(); 
 void EditingSession::cancelSearchEditing() {
   int restoreRow = controller_.vim()->cancelSearch();
   for (int row = 0; row < navigation_.listing().rowCount(); ++row) {
-    if (navigation_.entryNameAt(row) == pre_search_name_) {
+    if (navigation_.nativeNameAt(row) == pre_search_name_) {
       restoreRow = row;
       break;
     }

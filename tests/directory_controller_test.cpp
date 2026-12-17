@@ -1065,6 +1065,54 @@ TEST(DirectoryController, NavigationCancelsAllModesAndClearsChordsAndSearch) {
   EXPECT_EQ(controller.cursorRow(), 1);
 }
 
+TEST(DirectoryController, RestoreAndRenameDistinguishIdenticalDisplayNames) {
+  QTemporaryDir dir(fixturePattern("native-edit"));
+  QTemporaryDir other;
+  ASSERT_TRUE(dir.isValid());
+  ASSERT_TRUE(other.isValid());
+  const auto raw = QFile::encodeName(dir.path()) + "/name" + static_cast<char>(0xff);
+  const auto alias = QFile::decodeName(raw);
+  const auto cleanup = qScopeGuard([&] { ::unlink(raw.constData()); });
+  ASSERT_EQ(::rename(QFile::encodeName(writeFile(dir, "seed")).constData(), raw.constData()), 0);
+  writeFile(dir, QFileInfo(alias).fileName(), "keep");
+  DirectoryController controller;
+  controller.open(dir.path());
+  ASSERT_TRUE(settled(controller));
+  const auto* listing = controller.listing();
+  ASSERT_EQ(listing->rowCount(), 2);
+  ASSERT_EQ(listing->index(0, 0).data(DirectoryModel::NameRole), listing->index(1, 0).data(DirectoryModel::NameRole));
+  controller.selectEntry(1, 0);
+  ASSERT_TRUE(controller.handleKey("/"));
+  controller.cancelSearchEditing();
+  EXPECT_EQ(controller.cursorRow(), 1);
+  controller.selectEntry(1, 0);
+  const auto original = listing->index(1, 0).data(DirectoryModel::NativePathRole);
+  controller.open(other.path());
+  ASSERT_TRUE(settled(controller));
+  controller.goBack();
+  ASSERT_TRUE(settled(controller));
+  EXPECT_EQ(listing->index(controller.cursorRow(), 0).data(DirectoryModel::NativePathRole), original);
+
+  const int row = listing->index(0, 0).data(DirectoryModel::NativePathRole).toByteArray() == raw ? 0 : 1;
+  controller.selectEntry(row, 0);
+  EXPECT_TRUE(DirectoryControllerTestAccess::watchedFiles(controller).isEmpty());
+  ASSERT_TRUE(controller.handleKey("i"));
+  const std::array<timespec, 2> epoch{};
+  ASSERT_EQ(::utimensat(AT_FDCWD, raw.constData(), epoch.data(), 0), 0);
+  controller.commitInsertEditing();
+  struct stat touched{};
+  ASSERT_EQ(::stat(raw.constData(), &touched), 0);
+  EXPECT_GT(touched.st_mtim.tv_sec, 0);
+  ASSERT_TRUE(settled(controller));
+  ASSERT_EQ(listing->index(controller.cursorRow(), 0).data(DirectoryModel::NativePathRole).toByteArray(), raw);
+  ASSERT_TRUE(controller.handleKey("i"));
+  controller.updateInsertText("renamed");
+  controller.commitInsertEditing();
+  EXPECT_TRUE(QFile::exists(alias));
+  EXPECT_TRUE(QFile::exists(dir.filePath("renamed")));
+  EXPECT_NE(::access(raw.constData(), F_OK), 0);
+}
+
 TEST(DirectoryController, SearchRepeatInvalidatesAndEscapeRestoresFilenameIdentity) {
   QTemporaryDir dir(fixturePattern("search-revision"));
   writeFile(dir, "a");

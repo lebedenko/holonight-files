@@ -40,6 +40,7 @@ class NavigationSession {
   void openEntry(int proxyRow);
   void setCursorRow(qint64 row);
   void clampCursorRow();
+  [[nodiscard]] QByteArray nativeNameAt(int proxyRow) const;
   [[nodiscard]] QString entryNameAt(int proxyRow) const;
   void activateBookmark(int placesRow);
   void handleBookmarkRecheckResolved(quint64 placeId, const QString& path, bool available);

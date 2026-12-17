@@ -1,6 +1,7 @@
 #include "navigation_session.h"
 
 #include "directory_controller.h"
+#include "native_operation_path.h"
 
 #include <QDesktopServices>
 #include <QDir>
@@ -85,7 +86,8 @@ QString NavigationSession::outgoingCursorName() const {
   if (awaiting_initial_load_ || cursor_.index() < 0 || cursor_.index() >= proxy_.rowCount()) {
     return {};
   }
-  return entryNameAt(cursor_.index());
+  // History stores QStrings. Preserve undecodable bytes with the same escapes as file operations.
+  return operationPath(nativeNameAt(cursor_.index()));
 }
 void NavigationSession::traverseHistory(int direction, int count) {
   // Rechecked here, not only in QML bindings, so direct callers get the same gating
@@ -117,12 +119,12 @@ void NavigationSession::maybeApplyPendingRestore() {
   if (!awaiting_initial_load_ || model_.scanning()) {
     return;
   }
-  const auto name = pending_restore_name_;
+  const auto name = operationBytes(pending_restore_name_);
   cancelPendingRestore();
   int row = 0;
   if (!name.isEmpty()) {
     for (int candidate = 0; candidate < proxy_.rowCount(); ++candidate) {
-      if (entryNameAt(candidate) == name) {  // case-sensitive (REQ-C-004)
+      if (nativeNameAt(candidate) == name) {  // case-sensitive (REQ-C-004)
         row = candidate;
         break;
       }
@@ -191,6 +193,10 @@ void NavigationSession::clampCursorRow() {
   cursor_.reconcile(std::move(ids));
   controller_.vim()->selection()->restoreCursor(
       proxy_.index(cursor_.index(), 0).data(DirectoryModel::NativePathRole).toByteArray());
+}
+QByteArray NavigationSession::nativeNameAt(int proxyRow) const {
+  const auto path = proxy_.index(proxyRow, 0).data(DirectoryModel::NativePathRole).toByteArray();
+  return path.mid(path.lastIndexOf('/') + 1);
 }
 QString NavigationSession::entryNameAt(int proxyRow) const {
   if (proxyRow < 0 || proxyRow >= proxy_.rowCount()) {

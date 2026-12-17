@@ -2,6 +2,7 @@
 
 #include "vim_mode_controller.h"
 
+#include <QByteArray>
 #include <QString>
 
 #include <functional>
@@ -37,7 +38,8 @@ class EditingSession {
   NavigationSession& navigation_;
   quint64 listing_revision_ = 0;
   quint64 search_revision_ = 0;
-  QString pre_search_name_;
+  QByteArray pre_search_name_;
+  QByteArray edit_source_path_;
   int active_placeholder_source_row_ = -1;
   std::function<void(const VimModeController::InsertCommitResult&)> before_commit_for_test_;
 };
