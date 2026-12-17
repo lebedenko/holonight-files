@@ -1162,7 +1162,7 @@ TEST(PreviewService, SvgSourceReplacementDuringRenderSuppressesPixelsAndCacheWri
 TEST(PreviewService, SvgMissingRuntimeReportsUnavailable) {
   QTemporaryDir dir(fixturePattern("svg-runtime"));
   const auto path = writeFile(dir, "small.svg", smallSvg());
-  PreviewService service{HolonightFileBrowser::ImageRuntimeOptions{dir.filePath("missing")}};
+  PreviewService service{HolonightFileBrowser::ImageRuntimeOptions{.directory = dir.filePath("missing")}};
   setTargetFromFile(service, path);
   ASSERT_TRUE(settled(service));
   EXPECT_FALSE(service.hasImage());

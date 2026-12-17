@@ -21,7 +21,7 @@
   },
   {
     "name": "holonight-thumbnails",
-    "revision": "bed2a412f645970a3e95a108090ecd43e92f2dd2"
+    "revision": "d62a25c4a6b70b084720bcafc8cd8ee983b1df35"
   },
   {
     "name": "holonight-search",
@@ -29,7 +29,7 @@
   },
   {
     "name": "holonight-file-browser",
-    "revision": "2040af7b600cc5463d32040d05b51f178d48fcf3",
+    "revision": "ac4f0bdaad17f7ed81358f1f362ca96d3569a210",
     "options": []
   },
   {
