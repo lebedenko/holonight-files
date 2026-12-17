@@ -28,8 +28,8 @@
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
-#include <QUrlQuery>
 #include <QThread>
+#include <QUrlQuery>
 #include <QWheelEvent>
 #include <QtMath>
 
