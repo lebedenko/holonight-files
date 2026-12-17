@@ -224,7 +224,7 @@ void timeout(const HolonightFileBrowser::ImageRuntimeOptions& runtime, const QSt
   require(!view.controller.preview()->hasImage(), "Late timeout reply published pixels");
 }
 void unavailable(const QString& fixtures) {
-  View view({"/nonexistent/holonight-acceptance-runtime"});
+  View view({.directory = "/nonexistent/holonight-acceptance-runtime"});
   view.open(fixtures);
   require(QTest::qWaitFor([&] { return !view.controller.preview()->busy(); }), "Unavailable runtime did not settle");
   require(view.controller.preview()->previewErrorKind() == PreviewService::PreviewErrorKind::RuntimeUnavailable,

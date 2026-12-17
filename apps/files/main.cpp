@@ -55,7 +55,7 @@ int main(int argc, char* argv[]) {
   }
 #ifdef FILES_NATIVE_PREVIEW_LAB
   if (parser.isSet("verify-isolated-preview")) {
-    return verifyIsolatedPreview({parser.value("image-runtime")}, arguments.value(0));
+    return verifyIsolatedPreview({.directory = parser.value("image-runtime")}, arguments.value(0));
   }
 #endif
   // Capture startup settings before any folder opens. Header preferences reload independently.
@@ -71,7 +71,7 @@ int main(int argc, char* argv[]) {
   QGuiApplication::setQuitOnLastWindowClosed(false);
 #ifdef FILES_NATIVE_PREVIEW_LAB
   const auto runtime = parser.isSet("image-runtime")
-                           ? HolonightFileBrowser::ImageRuntimeOptions{parser.value("image-runtime")}
+                           ? HolonightFileBrowser::ImageRuntimeOptions{.directory = parser.value("image-runtime")}
                            : HolonightFileBrowser::defaultImageRuntimeOptions();
   DirectoryController controller(runtime);
 #else
