@@ -13,6 +13,7 @@
 #include <QTest>
 
 #include <gtest/gtest.h>
+#include <unistd.h>
 
 using files_test::fixturePattern;
 using files_test::writeJpegWithExif;
@@ -28,6 +29,35 @@ bool previewSettled(DirectoryController& controller) {
   return QTest::qWaitFor([&] { return !controller.preview()->quickLookBusy(); }, 5000);
 }
 }  // namespace
+
+TEST(PreviewIntegration, RemovingPinnedFileClosesQuickLookForIdenticalDisplayNames) {
+  QTemporaryDir dir(fixturePattern("preview-identity"));
+  ASSERT_TRUE(dir.isValid());
+  const auto prefix = QFile::encodeName(dir.path()) + "/name";
+  const auto first = prefix + static_cast<char>(0xfe) + ".txt";
+  const auto second = prefix + static_cast<char>(0xff) + ".txt";
+  const auto cleanup = qScopeGuard([&] {
+    ::unlink(first.constData());
+    ::unlink(second.constData());
+  });
+  for (const auto& path : {first, second}) {
+    const auto seed = QFile::encodeName(writeSmallText(dir, "seed.txt"));
+    ASSERT_EQ(::rename(seed.constData(), path.constData()), 0);
+  }
+  DirectoryController controller;
+  controller.open(dir.path());
+  ASSERT_TRUE(settled(controller));
+  const auto* listing = controller.listing();
+  ASSERT_EQ(listing->rowCount(), 2);
+  const auto selected = listing->index(0, 0);
+  ASSERT_EQ(selected.data(DirectoryModel::PathRole), listing->index(1, 0).data(DirectoryModel::PathRole));
+  ASSERT_TRUE(QTest::qWaitFor([&] { return controller.preview()->quickLookEligible(); }));
+  controller.handleKey(" ");
+  ASSERT_TRUE(controller.quickLookOpen());
+  ASSERT_EQ(::unlink(selected.data(DirectoryModel::NativePathRole).toByteArray().constData()), 0);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return listing->rowCount() == 1; }));
+  EXPECT_FALSE(controller.quickLookOpen());
+}
 
 TEST(PreviewIntegration, CursorMovementThroughMixedFileTypesUpdatesThePreviewLive) {
   QTemporaryDir dir(fixturePattern("preview-mixed"));

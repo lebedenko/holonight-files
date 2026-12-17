@@ -485,6 +485,7 @@
     "PreviewConsumers.SidebarDelaysEveryFallbackAndResetsForEachSelection",
     "PreviewConsumers.SidebarFadesOutgoingThumbnailWithoutRestoringStalePixels",
     "PreviewIntegration.EmptyDirectoryShowsThePlaceholderWithNoDecodeAttempted",
+    "PreviewIntegration.RemovingPinnedFileClosesQuickLookForIdenticalDisplayNames",
     "PreviewPerformance.CacheReuse",
     "PreviewPerformance.GenerateFixtures",
     "PreviewPerformance.ResizeQuickLook",

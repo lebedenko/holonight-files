@@ -1,6 +1,6 @@
 #pragma once
 
-#include <QString>
+#include <QByteArray>
 
 class DirectoryController;
 class NavigationSession;
@@ -21,7 +21,7 @@ class PreviewSelection {
   DirectoryController& controller_;
   // NOLINTNEXTLINE(cppcoreguidelines-avoid-const-or-ref-data-members)
   NavigationSession& navigation_;
-  QString preview_target_path_;
+  QByteArray preview_target_path_;
   quint64 preview_revision_ = 0;
   bool quick_look_open_ = false;
 };
