@@ -75,15 +75,10 @@ TEST(IconImageProvider, LogicalSizeSelectsArtworkAtEachDisplayScale) {
   QTemporaryDir root(fixturePattern("icon-scaled-theme"));
   ASSERT_TRUE(root.isValid());
   const QDir theme(root.filePath("scaled-test-theme"));
-  struct Variant {
-    const char* directory;
-    int logicalSize;
-    int scale;
-    Qt::GlobalColor color;
-  };
-  const Variant variants[] = {
-      {"16", 16, 1, Qt::gray},    {"16@2", 16, 2, Qt::darkGray}, {"20@2", 20, 2, Qt::black},
-      {"24@3", 24, 3, Qt::white}, {"32", 32, 1, Qt::blue},       {"64", 64, 1, Qt::green},
+  const auto variants = {
+      std::tuple{"16", 16, 1, Qt::gray},    std::tuple{"16@2", 16, 2, Qt::darkGray},
+      std::tuple{"20@2", 20, 2, Qt::black}, std::tuple{"24@3", 24, 3, Qt::white},
+      std::tuple{"32", 32, 1, Qt::blue},    std::tuple{"64", 64, 1, Qt::green},
   };
   QByteArray metadata =
       "[Icon Theme]\nName=scaled-test-theme\nDirectories=16,32,64\n"
@@ -98,7 +93,8 @@ TEST(IconImageProvider, LogicalSizeSelectsArtworkAtEachDisplayScale) {
              std::tuple{"folder-documents", Qt::cyan, Qt::yellow},
              std::tuple{"text-plain", Qt::magenta, Qt::red},
          }) {
-      image.fill(logicalSize == 32 ? listColor : logicalSize == 64 ? gridColor : color);
+      const auto fallback = logicalSize == 64 ? gridColor : color;
+      image.fill(logicalSize == 32 ? listColor : fallback);
       ASSERT_TRUE(image.save(theme.filePath(QString::fromLatin1(directory) + '/' + name + ".png")));
     }
   }
@@ -113,8 +109,8 @@ TEST(IconImageProvider, LogicalSizeSelectsArtworkAtEachDisplayScale) {
     SCOPED_TRACE(qPrintable(QStringLiteral("%1 at %2 logical / %3 physical").arg(chain).arg(logical).arg(physical)));
     const QSize pixels(physical, physical);
     QSize size;
-    const auto id = chain + QStringLiteral("?revision=1&logicalSize=") + QString::number(logical);
-    const QPixmap pixmap = provider.requestPixmap(id, &size, pixels);
+    const auto requestId = chain + QStringLiteral("?revision=1&logicalSize=") + QString::number(logical);
+    const QPixmap pixmap = provider.requestPixmap(requestId, &size, pixels);
     ASSERT_FALSE(pixmap.isNull());
     EXPECT_EQ(pixmap.size(), pixels);
     EXPECT_EQ(size, pixels);
