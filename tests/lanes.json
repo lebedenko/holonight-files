@@ -241,6 +241,7 @@
     "Files.MouseFileActivationSelectsPreviewsAndOpensExactlyOnce",
     "Files.NamedFolderFallsBackToTheFolderGlyphWhenTheThemeLacksItsIcon",
     "Files.NativeInspectionAcceptance",
+    "Files.OpenEntryPreservesNativeIdentity",
     "Files.PopulatedWindowKeyboardAndInlineError",
     "Files.PreviewServiceScopedEnumsRemainDistinct",
     "Files.PreviewSidebarSizeMatchesListingAndDirectoriesShowDir",

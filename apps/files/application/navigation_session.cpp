@@ -5,6 +5,7 @@
 
 #include <QDesktopServices>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QStandardPaths>
 #include <QUrl>
@@ -132,12 +133,17 @@ void NavigationSession::maybeApplyPendingRestore() {
   }
   setCursorRow(row);
 }
-void NavigationSession::navigateInto(int proxyRow) {
-  if (proxyRow < 0 || proxyRow >= proxy_.rowCount()) {
-    return;
+QString NavigationSession::activationPath(const QModelIndex& entry) const {
+  auto path = entry.data(DirectoryModel::PathRole).toString();
+  if (!path.isEmpty() && QFile::encodeName(path) != entry.data(DirectoryModel::NativePathRole).toByteArray()) {
+    controller_.setStatusMessage(
+        DirectoryController::tr("Cannot open this entry because its name cannot be represented exactly."));
+    return {};
   }
-  const auto sourceIndex = proxy_.mapToSource(proxy_.index(proxyRow, 0));
-  const auto path = model_.data(sourceIndex, DirectoryModel::PathRole).toString();
+  return path;
+}
+void NavigationSession::navigateInto(int proxyRow) {
+  const auto path = activationPath(proxy_.index(proxyRow, 0));
   if (!path.isEmpty()) {
     controller_.open(path);
   }
@@ -151,16 +157,13 @@ void NavigationSession::navigateParent() {
   openInternal(exited.absolutePath(), {}, exited.fileName(), /*recordHistory=*/true);
 }
 void NavigationSession::openEntry(int proxyRow) {
-  if (proxyRow < 0 || proxyRow >= proxy_.rowCount()) {
-    return;
-  }
-  const auto sourceIndex = proxy_.mapToSource(proxy_.index(proxyRow, 0));
-  const auto path = model_.data(sourceIndex, DirectoryModel::PathRole).toString();
+  const auto entry = proxy_.index(proxyRow, 0);
+  const auto path = activationPath(entry);
   if (path.isEmpty()) {
     return;
   }
-  if (model_.data(sourceIndex, DirectoryModel::IsDirRole).toBool()) {
-    navigateInto(proxyRow);
+  if (entry.data(DirectoryModel::IsDirRole).toBool()) {
+    controller_.open(path);
   } else {
     QDesktopServices::openUrl(QUrl::fromLocalFile(path));
   }

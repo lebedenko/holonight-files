@@ -48,6 +48,8 @@ class NavigationSession {
   void handleRestoreValidated(const QString& path, RestoreOutcome outcome);
 
  private:
+  [[nodiscard]] QString activationPath(const QModelIndex& entry) const;
+
   friend struct DirectoryControllerTestAccess;
   DirectoryController& controller_;
   DirectoryModel model_;

@@ -37,10 +37,12 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <gtest/gtest.h>
 #include <iostream>
 #include <memory>
+#include <unistd.h>
 
 class FileUrlReceiver : public QObject {
   Q_OBJECT
@@ -123,6 +125,67 @@ TEST(Files, PreviewServiceScopedEnumsRemainDistinct) {
   EXPECT_EQ(object->property("quickLook").toInt(), static_cast<int>(PreviewService::PreviewConsumer::QuickLook));
   EXPECT_TRUE(object->property("aliasesAbsent").toBool());
   EXPECT_EQ(enumClashDiagnostics.count.load(), 0);
+}
+
+TEST(Files, OpenEntryPreservesNativeIdentity) {
+  FileUrlReceiver receiver;
+  QDesktopServices::setUrlHandler("file", &receiver, "receive");
+  const auto restore = qScopeGuard([] { QDesktopServices::unsetUrlHandler("file"); });
+
+  for (const bool directory : {false, true}) {
+    SCOPED_TRACE(directory);
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const auto raw = QFile::encodeName(dir.path()) + "/name" + static_cast<char>(0xff);
+    const auto alias = QFile::decodeName(raw);
+    if (directory) {
+      ASSERT_TRUE(QDir().mkdir(dir.filePath("seed")));
+      ASSERT_TRUE(QDir().mkdir(alias));
+    } else {
+      ASSERT_FALSE(files_test::writeFile(dir, "seed").isEmpty());
+      ASSERT_FALSE(files_test::writeFile(dir, QFileInfo(alias).fileName()).isEmpty());
+    }
+    ASSERT_EQ(::rename(QFile::encodeName(dir.filePath("seed")).constData(), raw.constData()), 0);
+    const auto cleanup = qScopeGuard([&] {
+      if (directory) {
+        ::rmdir(raw.constData());
+      } else {
+        ::unlink(raw.constData());
+      }
+    });
+
+    DirectoryController controller;
+    controller.open(dir.path());
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !controller.scanning(); }));
+    const auto* listing = controller.listing();
+    ASSERT_EQ(listing->rowCount(), 2);
+    const auto nativePath = [listing](int row) {
+      return listing->index(row, 0).data(DirectoryModel::NativePathRole).toByteArray();
+    };
+    const int row = nativePath(0) == raw ? 0 : 1;
+    ASSERT_EQ(nativePath(row), raw);
+    ASSERT_EQ(nativePath(1 - row), QFile::encodeName(alias));
+
+    receiver.calls = 0;
+    controller.openEntry(row);
+    EXPECT_EQ(receiver.calls, 0);
+    ASSERT_EQ(controller.currentPath(), dir.path());
+    EXPECT_EQ(controller.statusMessage(),
+              DirectoryController::tr("Cannot open this entry because its name cannot be represented exactly."));
+    if (directory) {
+      controller.navigateInto(row);
+      ASSERT_EQ(controller.currentPath(), dir.path());
+    }
+
+    controller.openEntry(1 - row);
+    if (directory) {
+      EXPECT_EQ(controller.currentPath(), alias);
+      EXPECT_EQ(receiver.calls, 0);
+    } else {
+      EXPECT_EQ(receiver.calls, 1);
+      EXPECT_EQ(receiver.received, QUrl::fromLocalFile(alias));
+    }
+  }
 }
 
 TEST(Files, PopulatedWindowKeyboardAndInlineError) {

@@ -22,6 +22,9 @@ AVIF, HEIF, HEIC and HIF previews show the primary SDR still in the grid, sideba
 In either view, click to select and preview, then double-click or press Enter to
 open. In VISUAL mode a click extends the selection and double-click does not
 open. The Up button opens the parent and selects the folder just exited.
+If a filename cannot be decoded and encoded back to the same bytes, Files
+shows a status message and leaves the entry closed to avoid opening a different
+file or folder with the same displayed name.
 In Icons, `h`/`l` and Left/Right move one entry, while `j`/`k` and Down/Up move
 one displayed grid row; counts repeat movement and Ctrl+U/Ctrl+D move half a
 visible page. List keeps its existing Vim mappings. View switching requires
