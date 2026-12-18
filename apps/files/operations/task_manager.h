@@ -108,7 +108,8 @@ class TaskManager : public QObject {
   [[nodiscard]] QStringList trashProblems() const;
   [[nodiscard]] bool trashScanning() const { return trash_scanning_; }
   Q_INVOKABLE void scanTrash();
-  Q_INVOKABLE void restoreTrash(int index, const QUrl& folder = {}, const QString& name = {});
+  Q_INVOKABLE bool restoreTrash(int index);
+  Q_INVOKABLE bool restoreTrash(int index, const QUrl& folder, const QString& name);
   Q_INVOKABLE void deleteTrash(int index);
   Q_INVOKABLE void emptyTrash();
   Q_INVOKABLE void enqueueCopy(const QStringList& sources, const QString& destDir);
@@ -139,6 +140,7 @@ class TaskManager : public QObject {
 
  private:
   friend struct TaskManagerTestAccess;
+  bool enqueueRestore(int index, const QByteArray& folder, const QString& name);
   void dispatchNextTask();
   void startTask(const Task& task);
   void runTaskOnWorker(const Task& task);

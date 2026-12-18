@@ -487,6 +487,7 @@
     "PlacesWindow.SidebarIsOneScrollAreaReachingDevices",
     "PlacesWindow.SidebarKeysCrossActivateAndRemove",
     "PlacesWindow.SidebarSectionsSizeToTheirRows",
+    "PlacesWindow.NativeRestoreDestination",
     "PlacesWindow.TrashNavigationRestoreConflictAndPermanentConfirmation",
     "PlacesWindow.UnavailableBookmarkRendersMutedWithWarningBadgeAndAccessibleDescription",
     "PreviewConsumers.SidebarDelaysEveryFallbackAndResetsForEachSelection",

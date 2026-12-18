@@ -21,6 +21,7 @@ Item {
     }
 
     function chooseDestination(index: int, name: string, reason: string): void {
+        destination.invalid = false;
         root.restoreIndex = index;
         root.restoreReason = reason;
         destinationName.text = name;
@@ -180,6 +181,7 @@ Item {
         id: destination
         objectName: "trashRestoreDestination"
         title: qsTr("Restore To")
+        property bool invalid: false
 
         contentItem: ColumnLayout {
             HnLabel {
@@ -203,6 +205,12 @@ Item {
                 placeholderText: qsTr("Name")
                 Accessible.name: qsTr("Name")
             }
+            HnLabel {
+                Layout.fillWidth: true
+                visible: destination.invalid
+                rawText: qsTr("Choose a local folder and enter a valid filename.")
+                wrapMode: Text.Wrap
+            }
         }
         footer: Controls.Control {
             leftPadding: destination.padding
@@ -218,10 +226,12 @@ Item {
                 }
                 Controls.Button {
                     text: qsTr("Restore")
-                    enabled: root.chosenFolder.toString().length > 0 && destinationName.text.length > 0 && destinationName.text !== "." && destinationName.text !== ".." && !destinationName.text.includes("/")
+                    objectName: "submitRestoreDestination"
+                    enabled: root.chosenFolder.toString().length > 0
                     onClicked: {
-                        root.tasks.restoreTrash(root.restoreIndex, root.chosenFolder, destinationName.text);
-                        destination.close();
+                        destination.invalid = !root.tasks.restoreTrash(root.restoreIndex, root.chosenFolder, destinationName.text);
+                        if (!destination.invalid)
+                            destination.close();
                     }
                 }
             }

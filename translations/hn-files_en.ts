@@ -487,6 +487,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Choose a local folder and enter a valid filename.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Choose an existing destination folder</source>
         <translation type="unfinished"></translation>
     </message>

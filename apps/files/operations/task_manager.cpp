@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QSet>
 
+#include <HolonightFileBrowser/native_path.h>
 #include <cstdint>
 
 namespace {
@@ -188,7 +189,7 @@ TaskSummary processStoredTrashTask(const TaskManager::Task& task, const std::sha
       summary.failures.append({.path = name, .reason = QString::fromStdString(result.error())});
     }
     if (task.kind == TaskManager::TaskKind::Restore) {
-      affected->insert(QFile::decodeName(destination.parent_path().c_str()));
+      affected->insert(operationPath(destination.parent_path().c_str()));
     }
     postItemProcessed(self, task.id);
   }
@@ -271,9 +272,21 @@ void TaskManager::scanTrash() {
       Qt::QueuedConnection);
 }
 
-void TaskManager::restoreTrash(int index, const QUrl& folder, const QString& name) {
+bool TaskManager::restoreTrash(int index) { return enqueueRestore(index, {}, {}); }
+
+bool TaskManager::restoreTrash(int index, const QUrl& folder, const QString& name) {
+  const auto native = HolonightFileBrowser::nativePath(folder);
+  if (!folder.isValid() || !folder.authority().isEmpty() || native.isEmpty() || name.isEmpty() ||
+      name == QStringLiteral(".") || name == QStringLiteral("..") || name.contains(u'/') ||
+      name.contains(QChar::Null)) {
+    return false;
+  }
+  return enqueueRestore(index, native, name);
+}
+
+bool TaskManager::enqueueRestore(int index, const QByteArray& folder, const QString& name) {
   if (stopping_ || busy_ || hasPrompt() || (trash_scanning_ && index != -1)) {
-    return;
+    return false;
   }
   const auto position = static_cast<std::size_t>(index);
   const auto* entry = position < trash_scan_.entries.size() ? &trash_scan_.entries[position] : nullptr;
@@ -281,16 +294,19 @@ void TaskManager::restoreTrash(int index, const QUrl& folder, const QString& nam
     entry = &*alternate_restore_;
   }
   if (entry == nullptr) {
-    return;
+    return false;
   }
   QString destination;
   if (!folder.isEmpty()) {
-    if (!folder.isLocalFile() || !QDir::isAbsolutePath(folder.toLocalFile()) || name.isEmpty() ||
-        name == QStringLiteral(".") || name == QStringLiteral("..") || name.contains(u'/') ||
-        name.contains(QChar::Null)) {
-      return;
+    const QByteArray original(entry->original_path.filename().c_str());
+    QByteArray filename = original;
+    if (name != QFile::decodeName(original)) {
+      filename = QFile::encodeName(name);
+      if (QFile::decodeName(filename) != name) {
+        return false;
+      }
     }
-    destination = QDir(folder.toLocalFile()).filePath(name);
+    destination = operationPath(folder + (folder.endsWith('/') ? "" : "/") + filename);
   }
   original_restore_ = destination.isEmpty() ? std::optional(*entry) : std::nullopt;
   queue_.append({
@@ -302,6 +318,7 @@ void TaskManager::restoreTrash(int index, const QUrl& folder, const QString& nam
   });
   alternate_restore_.reset();
   dispatchNextTask();
+  return true;
 }
 
 void TaskManager::confirmDeletion(std::vector<trash::Entry> entries) {

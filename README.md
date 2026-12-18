@@ -187,7 +187,9 @@ cancellation preserves the previous destination.
 Trash uses validated home or per-partition `.Trash/$uid` / `.Trash-$uid` storage,
 including NFS. The summary reports validation, metadata and relocation failures.
 Open **Trash** in Places to view items and restore them to their original
-location or to an existing folder under a chosen name. **Delete Permanently**
+location or to an existing folder under a chosen name. **Restore To** uses the local folder URL
+returned by the picker. Keep the suggested name to preserve the original filename
+bytes, or enter a new Unicode name. **Delete Permanently**
 and **Empty Trash** require confirmation and apply only to items already in Trash.
 The status bar shows progress and per-item failures. See the
 [Trash guide](docs/sdd/trash/README.md) for recovery behavior.

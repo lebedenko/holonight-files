@@ -1,6 +1,7 @@
 #include "directory_controller.h"
 #include "directory_fixtures.h"
 #include "engine_setup.h"
+#include "native_operation_path.h"
 #include "storage_fixtures.h"
 #include "trash_service.h"
 
@@ -19,9 +20,12 @@
 #include <QScopeGuard>
 #include <QTest>
 
+#include <HolonightFileBrowser/native_path.h>
 #include <StorageBackend.h>
 #include <algorithm>
 #include <array>
+#include <filesystem>
+#include <fstream>
 #include <gtest/gtest.h>
 #include <span>
 #include <tuple>
@@ -848,6 +852,95 @@ TEST(PlacesWindow, SharedNavigationProfilesAndSectionPaging) {
     }
     EXPECT_TRUE(view.storage_backend.calls.isEmpty());
   }
+}
+
+TEST(PlacesWindow, NativeRestoreDestination) {
+  const SeededUserDirs seeded(0);
+  PlacesWindow view;
+  ASSERT_TRUE(view.start());
+  const auto rawFolder = QFile::encodeName(view.dir.filePath("folder")) + '\xff';
+  const auto alias = QFile::encodeName(QFile::decodeName(rawFolder));
+  const auto rawName = QByteArray("payload\xff");
+  const auto source = QFile::encodeName(view.dir.path()) + '/' + rawName;
+  const auto cleanup = qScopeGuard([&] {
+    std::filesystem::remove_all(rawFolder.constData());
+    std::filesystem::remove_all(alias.constData());
+    std::filesystem::remove(source.constData());
+  });
+  ASSERT_TRUE(std::filesystem::create_directory(rawFolder.constData()));
+  ASSERT_TRUE(std::filesystem::create_directory(alias.constData()));
+  auto* tasks = view.controller.tasks();
+  const auto idle = [&] { return !tasks->busy() && !tasks->trashScanning(); };
+  auto cancel = std::make_shared<std::atomic_bool>(false);
+  for (const auto& folder : {rawFolder, alias}) {
+    ASSERT_TRUE(std::ofstream(source.constData()) << "payload");
+    ASSERT_TRUE(TrashService::trashEntry(operationPath(source), cancel).complete());
+    view.controller.open("trash:/");
+    ASSERT_TRUE(QTest::qWaitFor(idle));
+    const auto entries = tasks->trashEntries();
+    const auto found = std::ranges::find_if(
+        entries, [&](const QVariant& entry) { return entry.toMap().value("location").toString() == view.dir.path(); });
+    ASSERT_NE(found, entries.end());
+    const int index = static_cast<int>(found - entries.begin());
+    const auto name = QFile::decodeName(rawName);
+    const auto url = HolonightFileBrowser::localUrl(folder);
+    for (const auto& invalid : {
+             QUrl("file://host/tmp"),
+             QUrl("file:relative"),
+             QUrl("file:///tmp?x"),
+             QUrl("file:///tmp#x"),
+             QUrl("file:///tmp%00"),
+             QUrl("file:///bad%", QUrl::StrictMode),
+         }) {
+      EXPECT_FALSE(tasks->restoreTrash(index, invalid, name));
+      ASSERT_FALSE(tasks->busy());
+    }
+    for (const auto& invalid : QStringList{"", ".", "..", "a/b", QString(QChar::Null), QString(QChar(0xdcff))}) {
+      EXPECT_FALSE(tasks->restoreTrash(index, url, invalid));
+      ASSERT_FALSE(tasks->busy());
+    }
+    ASSERT_TRUE(tasks->restoreTrash(index, url, name));
+    ASSERT_TRUE(QTest::qWaitFor(idle));
+    ASSERT_EQ(tasks->lastSummary().succeeded, 1);
+    ASSERT_TRUE(std::filesystem::exists((folder + '/' + rawName).constData()));
+    EXPECT_FALSE(QFile::exists(QFile::decodeName(folder + '/' + rawName)));
+  }
+
+  const auto original = view.dir.filePath("file.txt");
+  ASSERT_TRUE(TrashService::trashEntry(original, cancel).complete());
+  ASSERT_FALSE(files_test::writeFile(view.dir, "file.txt", "keep").isEmpty());
+  tasks->scanTrash();
+  ASSERT_TRUE(QTest::qWaitFor(idle));
+  const auto entries = tasks->trashEntries();
+  const auto found = std::ranges::find_if(
+      entries, [&](const QVariant& entry) { return entry.toMap().value("location").toString() == view.dir.path(); });
+  ASSERT_NE(found, entries.end());
+  ASSERT_TRUE(tasks->restoreTrash(static_cast<int>(found - entries.begin())));
+  ASSERT_TRUE(QTest::qWaitFor(idle));
+  ASSERT_EQ(tasks->lastSummary().failed, 1);
+  EXPECT_TRUE(QFile::exists(seeded.data_home.filePath("Trash/files/file.txt")));
+  auto* panel = view.window->findChild<QQuickItem*>("trashView");
+  ASSERT_NE(panel, nullptr);
+  auto* dialog = panel->findChild<QObject*>("trashRestoreDestination");
+  auto* submit = panel->findChild<QObject*>("submitRestoreDestination");
+  auto* field = panel->findChild<QObject*>("restoreDestinationName");
+  ASSERT_TRUE(dialog && submit && field);
+  panel->setProperty("chosenFolder", QUrl("file://remote/tmp"));
+  ASSERT_TRUE(QMetaObject::invokeMethod(submit, "clicked"));
+  EXPECT_TRUE(dialog->property("visible").toBool());
+  EXPECT_TRUE(dialog->property("invalid").toBool());
+  EXPECT_FALSE(tasks->busy());
+  const auto renamed = QStringLiteral("résumé.txt");
+  field->setProperty("text", renamed);
+  panel->setProperty("chosenFolder", HolonightFileBrowser::localUrl(rawFolder));
+  ASSERT_TRUE(QMetaObject::invokeMethod(submit, "clicked"));
+  EXPECT_FALSE(dialog->property("visible").toBool());
+  ASSERT_TRUE(QTest::qWaitFor(idle));
+  EXPECT_TRUE(std::filesystem::exists((rawFolder + '/' + renamed.toUtf8()).constData()));
+  EXPECT_FALSE(std::filesystem::exists((alias + '/' + renamed.toUtf8()).constData()));
+  QFile live(original);
+  ASSERT_TRUE(live.open(QIODevice::ReadOnly));
+  EXPECT_EQ(live.readAll(), "keep");
 }
 
 TEST(PlacesWindow, TrashNavigationRestoreConflictAndPermanentConfirmation) {
