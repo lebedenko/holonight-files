@@ -52,6 +52,18 @@ TEST(FileOperationService, AutoRenameCandidateFindsFirstFreeSuffix) {
   EXPECT_EQ(FileOperationService::autoRenameCandidate(dir.path(), "report.pdf"), "report (3).pdf");
 }
 
+TEST(FileOperationService, AutoRenameCandidatePreservesPercentSequences) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  for (const auto& stem : QStringList{"report%1", "report%2", "report%L1", "%%1%1%2", "archive%1.tar"}) {
+    const auto name = stem + ".txt";
+    EXPECT_EQ(FileOperationService::autoRenameCandidate(dir.path(), name), stem + " (2).txt");
+    ASSERT_FALSE(writeFile(dir, stem + " (2).txt").isEmpty());
+    EXPECT_EQ(FileOperationService::autoRenameCandidate(dir.path(), name), stem + " (3).txt");
+  }
+  EXPECT_EQ(FileOperationService::autoRenameCandidate(dir.path(), ".%1"), ".%1 (2)");
+}
+
 TEST(FileOperationService, AutoRenameCandidateHandlesDotfilesWithoutExtension) {
   QTemporaryDir dir(fixturePattern("fos-autorename-dotfile"));
   ASSERT_TRUE(dir.isValid());

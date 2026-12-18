@@ -401,7 +401,7 @@ QString autoRenameCandidate(const QString& destDir, const QString& itemName) {
   const auto base = dot > 0 ? itemName.left(dot) : itemName;
   const auto ext = dot > 0 ? itemName.mid(dot) : QString();
   for (int attempt = 2;; ++attempt) {
-    const auto candidate = QStringLiteral("%1 (%2)%3").arg(base).arg(attempt).arg(ext);
+    const auto candidate = base + QStringLiteral(" (") + QString::number(attempt) + u')' + ext;
     if (!destinationExists(destDir, candidate)) {
       return candidate;
     }

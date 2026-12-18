@@ -177,7 +177,9 @@ the cursor; `y`/`d` (VISUAL, single key) act on the whole selection and return t
 NORMAL; `p` pastes into the currently displayed directory (never the cursor item);
 `D` (NORMAL or VISUAL) trashes with a mandatory one-key confirmation. Name
 collisions pause the operation with an inline skip/overwrite/auto-rename/cancel
-prompt; only the top-level collision prompts, nested collisions inside a
+prompt. Auto-rename preserves literal percent sequences and uses the first free
+suffix, starting with `report%1 (2).txt` for `report%1.txt`. Only the top-level
+collision prompts. Nested collisions inside a
 recursive copy resolve automatically as skip. `Ctrl+C` cancels the in-flight
 operation from any mode, including focused editors. Escape declines trash confirmation
 and leaves conflict prompts unresolved. Incomplete directory moves retain the entire

@@ -1,15 +1,19 @@
 #include "task_manager.h"
 
 #include "directory_fixtures.h"
+#include "native_operation_path.h"
 
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QScopeGuard>
 #include <QSemaphore>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <filesystem>
+#include <fstream>
 #include <gtest/gtest.h>
 
 using files_test::fixturePattern;
@@ -135,6 +139,46 @@ TEST(TaskManager, ConflictPromptAutoRenameGeneratesFreeSuffix) {
   tasks.resolveConflict(TaskManager::ConflictResolution::AutoRename, tasks.promptId());
   ASSERT_TRUE(waitUntilIdle(tasks));
   EXPECT_TRUE(QFile::exists(dst.filePath("report (3).pdf")));
+}
+
+TEST(TaskManager, ConflictPromptAutoRenamePreservesNativeBytes) {
+  for (bool move : {false, true}) {
+    QTemporaryDir src;
+    QTemporaryDir dst;
+    ASSERT_TRUE(src.isValid() && dst.isValid());
+    const auto stem = QByteArray("/report%1\xff");
+    const auto source = QFile::encodeName(src.path()) + stem + ".txt";
+    const auto base = QFile::encodeName(dst.path()) + stem;
+    const auto existing = base + ".txt";
+    const auto second = base + " (2).txt";
+    const auto third = base + " (3).txt";
+    const auto cleanup = qScopeGuard([&] {
+      for (const auto& path : {source, existing, second, third}) {
+        std::filesystem::remove(path.constData());
+      }
+    });
+    ASSERT_TRUE(std::ofstream(source.constData()) << "new");
+    ASSERT_TRUE(std::ofstream(existing.constData()) << "old");
+    ASSERT_TRUE(std::ofstream(second.constData()) << "keep");
+    TaskManager tasks;
+    if (move) {
+      tasks.enqueueMove({operationPath(source)}, dst.path());
+    } else {
+      tasks.enqueueCopy({operationPath(source)}, dst.path());
+    }
+    ASSERT_TRUE(QTest::qWaitFor([&] { return tasks.hasPrompt(); }));
+    tasks.resolveConflict(TaskManager::ConflictResolution::AutoRename, tasks.promptId());
+    ASSERT_TRUE(waitUntilIdle(tasks));
+    const auto read = [](const QByteArray& path) {
+      std::string value;
+      std::ifstream(path.constData()) >> value;
+      return value;
+    };
+    EXPECT_EQ(read(third), "new");
+    EXPECT_EQ(read(second), "keep");
+    EXPECT_EQ(read(existing), "old");
+    EXPECT_EQ(std::filesystem::exists(source.constData()), !move);
+  }
 }
 
 TEST(TaskManager, ConflictPromptCancelAbortsRemainingQueue) {
