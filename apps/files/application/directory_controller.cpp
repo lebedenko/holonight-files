@@ -617,5 +617,15 @@ bool DirectoryController::submitDrop(const QList<QUrl>& urls, int row, int actio
   if (paths.isEmpty()) {
     return false;
   }
-  return FileTransfer::submit(tasks_, paths, dropDestination(row), action);
+  const auto index = navigation_.listing().index(row, 0);
+  if (row != -1 && !index.isValid()) {
+    return false;
+  }
+  const auto destination = index.data(DirectoryModel::IsDirRole).toBool()
+                               ? index.data(DirectoryModel::NativePathRole).toByteArray()
+                               : QFile::encodeName(currentPath());
+  if (!HolonightFileBrowser::absoluteNativePath(destination)) {
+    return false;
+  }
+  return FileTransfer::submit(tasks_, paths, operationPath(destination), action);
 }

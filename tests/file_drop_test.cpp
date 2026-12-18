@@ -9,10 +9,13 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QtVersionChecks>
 
+#include <HolonightFileBrowser/native_path.h>
+#include <filesystem>
 #include <gtest/gtest.h>
 
 namespace {
@@ -57,6 +60,10 @@ TEST(FileDrop, StrictBatchValidationAndDeduplication) {
            QUrl(),
            QUrl("https://example.org/a"),
            QUrl("file://server/tmp/a"),
+           QUrl("file://localhost/tmp/a"),
+           QUrl("file:///tmp/a?query"),
+           QUrl("file:///tmp/a%00b"),
+           QUrl("file:relative"),
            QUrl("relative"),
            QUrl("file:///tmp/a#fragment"),
        }) {
@@ -98,6 +105,73 @@ TEST(FileDrop, PayloadSelectionDestinationsAndGuards) {
   controller.shutdown();
   EXPECT_FALSE(controller.transfersEnabled());
 }
+TEST(FileDrop, NativeDirectoryTargetsStayDistinct) {
+  namespace fs = std::filesystem;
+  QTemporaryDir src;
+  QTemporaryDir dst;
+  ASSERT_TRUE(src.isValid() && dst.isValid());
+  const auto raw = QFile::encodeName(dst.path()) + "/folder" + char(0xff);
+  const auto alias = QFile::encodeName(QFile::decodeName(raw));
+  ASSERT_TRUE(fs::create_directory(raw.toStdString()));
+  const auto cleanup = qScopeGuard([&] { fs::remove_all(raw.toStdString()); });
+  ASSERT_TRUE(fs::create_directory(alias.toStdString()));
+  DirectoryController controller;
+  controller.open(dst.path());
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !controller.scanning(); }));
+  ASSERT_EQ(controller.listing()->rowCount(), 2);
+  for (int row = 0; row < 2; ++row) {
+    const auto index = controller.listing()->index(row, 0);
+    const auto target = index.data(DirectoryModel::NativePathRole).toByteArray();
+    const auto other = target == raw ? alias : raw;
+    const auto name = QString::number(row);
+    const auto url = QUrl::fromLocalFile(files_test::writeFile(src, name));
+    EXPECT_EQ(controller.dropDestination(row), QFile::decodeName(target));
+    ASSERT_TRUE(controller.submitDrop({url}, row, Qt::CopyAction));
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !controller.tasks()->busy(); }));
+    EXPECT_TRUE(fs::exists(fs::path(target.toStdString()) / name.toStdString()));
+    EXPECT_FALSE(fs::exists(fs::path(other.toStdString()) / name.toStdString()));
+  }
+}
+
+TEST(FileDrop, NativeSourcesSurviveCopyMoveAndBatchDeduplication) {
+  namespace fs = std::filesystem;
+  enum class Scenario { Copy, Move, Batch };
+  for (const auto scenario : {Scenario::Copy, Scenario::Move, Scenario::Batch}) {
+    SCOPED_TRACE(testing::PrintToString(scenario));
+    const bool batch = scenario == Scenario::Batch;
+    const auto action = scenario == Scenario::Move ? Qt::MoveAction : Qt::CopyAction;
+    QTemporaryDir src;
+    QTemporaryDir dst;
+    ASSERT_TRUE(src.isValid() && dst.isValid());
+    const auto name = QByteArray("name") + char(0xff);
+    const auto raw = QFile::encodeName(src.path()) + "/" + name;
+    const auto output = QFile::encodeName(dst.path()) + "/" + name;
+    fs::rename(files_test::writeFile(src, "seed", "raw").toStdString(), raw.toStdString());
+    const auto cleanup = qScopeGuard([&] {
+      fs::remove(raw.toStdString());
+      fs::remove(output.toStdString());
+    });
+    const auto alias = files_test::writeFile(src, QFile::decodeName(name), "counterpart");
+    QList<QUrl> urls{HolonightFileBrowser::localUrl(raw)};
+    if (batch) {
+      urls.append(QUrl::fromLocalFile(alias));
+    }
+    DirectoryController controller;
+    controller.open(dst.path());
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !controller.scanning(); }));
+    EXPECT_FALSE(controller.submitDrop(urls, 42, action));
+    ASSERT_TRUE(controller.submitDrop(urls, -1, action));
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !controller.tasks()->busy(); }));
+    EXPECT_EQ(fs::exists(raw.toStdString()), action == Qt::CopyAction);
+    EXPECT_TRUE(QFile::exists(alias));
+    EXPECT_EQ(QFile::exists(QFile::decodeName(output)), batch);
+    EXPECT_TRUE(fs::exists(output.toStdString()));
+    if (fs::exists(output.toStdString())) {
+      EXPECT_EQ(fs::file_size(output.toStdString()), 3U);
+    }
+  }
+}
+
 TEST(FileDrop, NativeEventsCopyMoveAndCleanFeedback) {
   QTemporaryDir src(files_test::fixturePattern("drop-source"));
   QTemporaryDir dst(files_test::fixturePattern("drop-destination"));

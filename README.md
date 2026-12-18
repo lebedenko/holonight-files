@@ -527,6 +527,8 @@ application. Dragging a selected row in Visual mode transfers the whole selectio
 listing space targets the current directory. Drops copy by default; hold Shift to move or
 Ctrl to copy. Link requests (Ctrl+Shift) are unsupported. Hover near the listing's top or bottom
 edge to scroll; folders do not open automatically. Existing task conflict prompts apply.
+Files preserves the original filename bytes for local drops, even when two names
+look identical. An invalid or unsupported URL rejects the entire drop.
 
 The header breadcrumb frame follows the listing width during resizing, reserving space for
 the view selector and close button. Its right-hand

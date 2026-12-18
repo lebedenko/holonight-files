@@ -1,20 +1,23 @@
 #pragma once
+#include "native_operation_path.h"
 #include "task_manager.h"
 
 #include <QDir>
 #include <QMimeData>
 #include <QUrl>
 
+#include <HolonightFileBrowser/native_path.h>
+
 // Application transfer policy; filesystem validation remains with the task worker.
 namespace FileTransfer {
 inline QStringList localPaths(const QList<QUrl>& urls) {
   QStringList paths;
   for (const auto& url : urls) {
-    if (!url.isValid() || !url.isLocalFile() || !url.host().isEmpty() || url.hasQuery() || url.hasFragment() ||
-        !QDir::isAbsolutePath(url.toLocalFile()) || url.toLocalFile().contains(QChar::Null)) {
+    const auto native = HolonightFileBrowser::nativePath(url);
+    if (!url.isValid() || !url.host().isEmpty() || native.isEmpty()) {
       return {};
     }
-    const auto path = QDir::cleanPath(url.toLocalFile());
+    const auto path = QDir::cleanPath(operationPath(native));
     if (!paths.contains(path)) {
       paths.append(path);
     }
