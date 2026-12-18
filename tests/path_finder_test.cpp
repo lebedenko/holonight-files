@@ -14,6 +14,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <filesystem>
+#include <fstream>
 #include <gtest/gtest.h>
 #include <iostream>
 
@@ -157,6 +159,64 @@ TEST(PathFinderModel, PublishesPartialResultsBeforeScanCompletes) {
   EXPECT_TRUE(partial);
   EXPECT_TRUE(stillScanning);
   ASSERT_TRUE(settled(model));
+}
+
+TEST(PathFinderModel, NativeActivation) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto base = QFile::encodeName(dir.path());
+  const auto raw = base + "/needle\xff";
+  const auto alias = QFile::encodeName(QFile::decodeName(raw));
+  const auto folder = base + "/branch\xff";
+  const auto cleanup = qScopeGuard([&] {
+    std::filesystem::remove_all(raw.constData());
+    std::filesystem::remove_all(folder.constData());
+  });
+  ASSERT_TRUE(std::ofstream(raw.constData()));
+  ASSERT_TRUE(std::ofstream(alias.constData()));
+  ASSERT_TRUE(std::filesystem::create_directory(folder.constData()));
+  ASSERT_TRUE(QDir().mkdir(QFile::decodeName(folder)));
+  ASSERT_TRUE(std::ofstream((folder + "/nested").constData()));
+  DirectoryController controller;
+  auto& finder = *controller.finder();
+  finder.start(dir.path(), false);
+  finder.setQuery("needle");
+  ASSERT_TRUE(QTest::qWaitFor([&] { return finder.rowCount() == 2; }));
+  for (const auto& path : {raw, alias}) {
+    const int row = finder.nativePathAt(0) == path ? 0 : 1;
+    ASSERT_EQ(finder.nativePathAt(row), path);
+    ASSERT_TRUE(controller.acceptFinderResult(row));
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !controller.scanning(); }));
+    EXPECT_EQ(controller.listing()->index(controller.cursorRow(), 0).data(DirectoryModel::NativePathRole).toByteArray(),
+              path);
+  }
+  finder.setQuery("nested");
+  ASSERT_TRUE(QTest::qWaitFor([&] { return finder.rowCount() == 1; }));
+  EXPECT_FALSE(controller.acceptFinderResult(0));
+  EXPECT_EQ(controller.currentPath(), dir.path());
+  finder.start(dir.path(), true);
+  finder.setQuery("branch");
+  ASSERT_TRUE(QTest::qWaitFor([&] { return finder.rowCount() == 2; }));
+  const int row = finder.nativePathAt(0) == folder ? 0 : 1;
+  EXPECT_FALSE(controller.acceptFinderResult(row));
+  EXPECT_EQ(controller.currentPath(), dir.path());
+  ASSERT_TRUE(controller.acceptFinderResult(1 - row));
+  EXPECT_EQ(controller.currentPath(), QFile::decodeName(folder));
+}
+
+TEST(PathFinderModel, ChangedTypeRefreshesResults) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(touch(dir.filePath("changed")));
+  DirectoryController controller;
+  auto& finder = *controller.finder();
+  finder.start(dir.path(), false);
+  finder.setQuery("changed");
+  ASSERT_TRUE(hasResults(finder));
+  ASSERT_TRUE(QFile::remove(dir.filePath("changed")));
+  ASSERT_TRUE(QDir(dir.path()).mkdir("changed"));
+  EXPECT_FALSE(controller.acceptFinderResult(0));
+  EXPECT_FALSE(finder.error().isEmpty());
+  EXPECT_TRUE(QTest::qWaitFor([&] { return finder.rowCount() == 0; }));
 }
 
 TEST(PathFinderModel, FileAcceptanceOpensParentAndRestoresSelection) {
@@ -310,7 +370,14 @@ TEST(PathFinderModel, FinderPopupLoadsInApplicationQml) {
   engine.setInitialProperties({{QStringLiteral("controller"), QVariant::fromValue(&controller)}});
   engine.loadFromModule("HolonightFiles", "Main");
   ASSERT_EQ(engine.rootObjects().size(), 1);
-  EXPECT_NE(engine.rootObjects().first()->findChild<QObject*>("pathFinderPopup"), nullptr);
+  auto* popup = engine.rootObjects().first()->findChild<QObject*>("pathFinderPopup");
+  ASSERT_NE(popup, nullptr);
+  ASSERT_TRUE(QMetaObject::invokeMethod(popup, "open"));
+  ASSERT_TRUE(QMetaObject::invokeMethod(popup, "accept"));
+  EXPECT_TRUE(popup->property("visible").toBool());
+  EXPECT_TRUE(popup->property("activationFailed").toBool());
+  popup->setProperty("selectedRow", 1);
+  EXPECT_FALSE(popup->property("activationFailed").toBool());
 }
 
 TEST(PathFinderModel, DirtyRefreshKeepsCompleteSnapshotAndRecreatesMissingPaths) {

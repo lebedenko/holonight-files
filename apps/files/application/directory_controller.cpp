@@ -12,6 +12,8 @@
 #include <QPersistentModelIndex>
 
 #include <HolonightFileBrowser/grid_navigation.h>
+#include <HolonightFileBrowser/native_path.h>
+#include <sys/stat.h>
 
 namespace {
 Holonight::NavigationCommand navigationMotion(const FileCommand& command) {
@@ -187,19 +189,35 @@ void DirectoryController::activateBreadcrumb(int index) {
   }
 }
 bool DirectoryController::acceptFinderResult(int row) {
-  const auto path = finder_.pathAt(row);
-  if (path.isEmpty()) {
+  const auto native = finder_.nativePathAt(row);
+  if (!HolonightFileBrowser::absoluteNativePath(native)) {
     return false;
   }
-  const QFileInfo info(path);
-  if (!info.exists() || info.isDir() != finder_.isDirectoryAt(row)) {
-    finder_.reportMissing(path);
+  struct stat entry{};
+  if (::stat(native.constData(), &entry) != 0 || S_ISDIR(entry.st_mode) != finder_.isDirectoryAt(row)) {
+    const auto path = QFile::decodeName(native);
+    if (QFile::encodeName(path) == native) {
+      finder_.reportMissing(path);
+    } else {
+      finder_.invalidatePaths({finder_.rootPath()});
+    }
     return false;
   }
-  if (info.isDir()) {
+  const bool directory = S_ISDIR(entry.st_mode);
+  const auto slash = native.lastIndexOf('/');
+  const auto folder = directory ? native : native.left(slash == 0 ? 1 : slash);
+  const auto path = QFile::decodeName(folder);
+  if (QFile::encodeName(path) != folder) {
+    return false;
+  }
+  if (directory) {
     open(path);
   } else {
-    openInternal(info.absolutePath(), {}, info.fileName(), true);
+    const auto name = native.mid(slash + 1);
+    if (name.isEmpty() || (name.startsWith('.') && !listing()->hiddenVisible())) {
+      return false;
+    }
+    openInternal(path, {}, operationPath(name), true);
   }
   return true;
 }

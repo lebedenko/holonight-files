@@ -14,7 +14,15 @@ Controls.Popup {
     property string currentFolderRoot: ""
     property int selectedRow: 0
 
+    property bool activationFailed: false
+    readonly property string searchRoot: controller.finder.rootPath
+    readonly property string searchQuery: controller.finder.query
+    onSelectedRowChanged: activationFailed = false
+    onSearchRootChanged: activationFailed = false
+    onSearchQueryChanged: activationFailed = false
+
     function start(directories: bool): void {
+        activationFailed = false;
         directoriesOnly = directories;
         currentFolderRoot = controller.currentPath;
         controller.finder.start(controller.finder.homePath, directories);
@@ -25,6 +33,8 @@ Controls.Popup {
     function accept(): void {
         if (controller.acceptFinderResult(selectedRow))
             close();
+        else
+            activationFailed = true;
     }
     function highlightedPath(path: string, positions: var): string {
         let result = "";
@@ -142,6 +152,12 @@ Controls.Popup {
             Layout.fillWidth: true
             visible: root.controller.finder.error.length > 0 || root.controller.finder.scanning
             rawText: root.controller.finder.error.length > 0 ? root.controller.finder.error : qsTr("Scanning… %1 paths").arg(root.controller.finder.indexedCount)
+        }
+        HnLabel {
+            Layout.fillWidth: true
+            visible: root.activationFailed && root.controller.finder.error.length === 0
+            rawText: qsTr("Cannot open this exact result. Check the path and hidden file visibility.")
+            wrapMode: Text.Wrap
         }
         Controls.ScrollView {
             Layout.fillWidth: true

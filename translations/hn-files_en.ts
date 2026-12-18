@@ -223,6 +223,10 @@
 <context>
     <name>PathFinderPopup</name>
     <message>
+        <source>Cannot open this exact result. Check the path and hidden file visibility.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Current Folder</source>
         <translation type="unfinished"></translation>
     </message>

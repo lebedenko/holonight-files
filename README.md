@@ -137,7 +137,8 @@ literal n/N. `Escape` restores the original entry by filename identity.
 In NORMAL mode, `cd` opens Jump to Directory and `ff` opens Find File. Each searches recursively
 from Home or the folder visible when the finder opened; choose the root in the popup.
 Type a name or path, use Up/Down or `Ctrl+P`/`Ctrl+N` to choose, and press Enter. A file result opens its
-parent folder and selects the file. Hidden entries are skipped unless Include hidden
+parent folder and selects the file by its exact filename bytes. The popup stays open
+if the folder cannot be represented exactly or the listing hides the file. Hidden entries are skipped unless Include hidden
 is selected; symlinked folders are never traversed. Space-separated terms match
 in either order, and uppercase characters make the query case-sensitive.
 Results appear during the initial scan. A completed scan is reused when either finder
