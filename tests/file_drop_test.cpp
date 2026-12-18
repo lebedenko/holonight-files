@@ -15,6 +15,7 @@
 #include <QtVersionChecks>
 
 #include <HolonightFileBrowser/native_path.h>
+#include <cstdint>
 #include <filesystem>
 #include <gtest/gtest.h>
 
@@ -110,7 +111,7 @@ TEST(FileDrop, NativeDirectoryTargetsStayDistinct) {
   QTemporaryDir src;
   QTemporaryDir dst;
   ASSERT_TRUE(src.isValid() && dst.isValid());
-  const auto raw = QFile::encodeName(dst.path()) + "/folder" + char(0xff);
+  const auto raw = QFile::encodeName(dst.path()) + "/folder" + static_cast<char>(0xff);
   const auto alias = QFile::encodeName(QFile::decodeName(raw));
   ASSERT_TRUE(fs::create_directory(raw.toStdString()));
   const auto cleanup = qScopeGuard([&] { fs::remove_all(raw.toStdString()); });
@@ -135,7 +136,7 @@ TEST(FileDrop, NativeDirectoryTargetsStayDistinct) {
 
 TEST(FileDrop, NativeSourcesSurviveCopyMoveAndBatchDeduplication) {
   namespace fs = std::filesystem;
-  enum class Scenario { Copy, Move, Batch };
+  enum class Scenario : std::uint8_t { Copy, Move, Batch };
   for (const auto scenario : {Scenario::Copy, Scenario::Move, Scenario::Batch}) {
     SCOPED_TRACE(testing::PrintToString(scenario));
     const bool batch = scenario == Scenario::Batch;
@@ -143,7 +144,7 @@ TEST(FileDrop, NativeSourcesSurviveCopyMoveAndBatchDeduplication) {
     QTemporaryDir src;
     QTemporaryDir dst;
     ASSERT_TRUE(src.isValid() && dst.isValid());
-    const auto name = QByteArray("name") + char(0xff);
+    const auto name = QByteArray("name") + static_cast<char>(0xff);
     const auto raw = QFile::encodeName(src.path()) + "/" + name;
     const auto output = QFile::encodeName(dst.path()) + "/" + name;
     fs::rename(files_test::writeFile(src, "seed", "raw").toStdString(), raw.toStdString());
