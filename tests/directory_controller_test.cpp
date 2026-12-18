@@ -22,8 +22,10 @@
 #include <QTest>
 
 #include <array>
+#include <cstdio>
 #include <fcntl.h>
 #include <gtest/gtest.h>
+#include <unistd.h>
 
 using files_test::fixturePattern;
 using files_test::runningAsRoot;
@@ -278,6 +280,39 @@ TEST(DirectoryController, FfAndCdRequestTheFinder) {
   controller.handleKey("f");
   controller.handleKey("f");
   EXPECT_EQ(requests.size(), 2);
+}
+
+TEST(DirectoryController, CopyCursorPathPreservesNativeIdentity) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  DirectoryController controller;
+  controller.open(dir.path());
+  ASSERT_TRUE(settled(controller));
+  auto* clipboard = QGuiApplication::clipboard();
+  controller.copyCursorPath();
+  EXPECT_EQ(clipboard->text(), dir.path());
+
+  const auto raw = QFile::encodeName(dir.path()) + "/name" + static_cast<char>(0xff);
+  ASSERT_EQ(::rename(QFile::encodeName(writeFile(dir, "seed")).constData(), raw.constData()), 0);
+  const auto cleanup = qScopeGuard([&] { ::unlink(raw.constData()); });
+  const auto alias = writeFile(dir, QFileInfo(QFile::decodeName(raw)).fileName());
+  const auto unicode = writeFile(dir, QStringLiteral("café.txt"));
+  controller.open(dir.path());
+  ASSERT_TRUE(settled(controller));
+  ASSERT_EQ(controller.listing()->rowCount(), 3);
+  for (int row = 0; row < 3; ++row) {
+    const auto native = controller.listing()->index(row, 0).data(DirectoryModel::NativePathRole).toByteArray();
+    controller.selectEntry(row);
+    clipboard->setText("unchanged");
+    controller.copyCursorPath();
+    if (native == raw) {
+      EXPECT_EQ(clipboard->text(), "unchanged");
+      EXPECT_EQ(controller.statusMessage(),
+                DirectoryController::tr("Cannot copy this path because its name cannot be represented exactly."));
+    } else {
+      EXPECT_EQ(clipboard->text(), native == QFile::encodeName(alias) ? alias : unicode);
+    }
+  }
 }
 
 TEST(DirectoryController, CopyCursorPathPutsTheAbsolutePathOnTheClipboard) {

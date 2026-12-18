@@ -6,6 +6,7 @@
 #include <QClipboard>
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QPersistentModelIndex>
@@ -287,9 +288,17 @@ void DirectoryController::toggleSortDirection() {
 
 void DirectoryController::setCursorRow(qint64 row) { navigation_.setCursorRow(row); }
 bool DirectoryController::canPreviewSelection() const { return preview_selection_.canPreviewSelection(); }
+bool DirectoryController::matchesNativePath(const QModelIndex& entry, const QString& path) {
+  return QFile::encodeName(path) == entry.data(DirectoryModel::NativePathRole).toByteArray();
+}
 void DirectoryController::copyCursorPath() {
   const auto path = navigation_.cursorPath();
   if (path.isEmpty()) {
+    return;
+  }
+  const auto entry = navigation_.currentSourceIndex();
+  if (entry.isValid() && !matchesNativePath(entry, path)) {
+    setStatusMessage(tr("Cannot copy this path because its name cannot be represented exactly."));
     return;
   }
   if (auto* clipboard = QGuiApplication::clipboard(); clipboard != nullptr) {

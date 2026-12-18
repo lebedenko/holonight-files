@@ -25,6 +25,9 @@ open. The Up button opens the parent and selects the folder just exited.
 If a filename cannot be decoded and encoded back to the same bytes, Files
 shows a status message and leaves the entry closed to avoid opening a different
 file or folder with the same displayed name.
+`Ctrl+Shift+C` copies the selected entry’s absolute path, or the current folder’s
+path when nothing is selected. If the name cannot be represented exactly,
+Files shows a message and leaves the clipboard unchanged.
 In Icons, `h`/`l` and Left/Right move one entry, while `j`/`k` and Down/Up move
 one displayed grid row; counts repeat movement and Ctrl+U/Ctrl+D move half a
 visible page. List keeps its existing Vim mappings. View switching requires

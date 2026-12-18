@@ -171,6 +171,7 @@ class DirectoryController : public QObject {
   friend class NavigationSession;
   friend struct DirectoryControllerTestAccess;
 
+  [[nodiscard]] static bool matchesNativePath(const QModelIndex& entry, const QString& path);
   void setStatusMessage(const QString& message);
   void setTrashView(bool active);
   void updateHistory();

@@ -135,7 +135,7 @@ void NavigationSession::maybeApplyPendingRestore() {
 }
 QString NavigationSession::activationPath(const QModelIndex& entry) const {
   auto path = entry.data(DirectoryModel::PathRole).toString();
-  if (!path.isEmpty() && QFile::encodeName(path) != entry.data(DirectoryModel::NativePathRole).toByteArray()) {
+  if (!path.isEmpty() && !DirectoryController::matchesNativePath(entry, path)) {
     controller_.setStatusMessage(
         DirectoryController::tr("Cannot open this entry because its name cannot be represented exactly."));
     return {};

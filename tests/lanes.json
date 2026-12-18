@@ -36,6 +36,7 @@
     "DirectoryController.BackSkipsMissingEntriesAndReportsSkippedStatusMessage",
     "DirectoryController.BookmarkCompletionPreservesInterveningInteractionGuards",
     "DirectoryController.ColonIsANoOpInNormalMode",
+    "DirectoryController.CopyCursorPathPreservesNativeIdentity",
     "DirectoryController.CopyCursorPathPutsTheAbsolutePathOnTheClipboard",
     "DirectoryController.CountBufferResetsAfterAnyKeyMotionOrNot",
     "DirectoryController.CreationRejectsFilesDirectoriesAndDanglingLinks",

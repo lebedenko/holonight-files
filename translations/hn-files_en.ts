@@ -42,6 +42,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Cannot copy this path because its name cannot be represented exactly.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Cannot open this entry because its name cannot be represented exactly.</source>
         <translation type="unfinished"></translation>
     </message>
