@@ -184,6 +184,7 @@ Item {
                 topPadding: 0
                 bottomPadding: 0
                 currentItemSelects: false
+                solidSelection: false
                 keyboardCursor: cell.GridView.isCurrentItem && (activeFocus || cell.GridView.view.activeFocus)
                 // The count notifier also covers membership changes with an unchanged count.
                 highlighted: root.controller.vim.selectedCount > 0 && root.controller.vim.isRowSelected(index)

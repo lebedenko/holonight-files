@@ -239,7 +239,7 @@ Item {
                 // directory renders bold; a regular file is unchanged.
                 readonly property bool typeItalic: delegate.isSymlink
                 readonly property int typeWeight: !delegate.isSymlink && delegate.isDir ? Font.Bold : Font.Normal
-                readonly property color typeColor: delegate.isSymlink ? HoloniightPalette.textSecondary : HoloniightPalette.textPrimary
+                readonly property color typeColor: delegate.isSymlink ? delegate.secondaryForeground : delegate.contentForeground
 
                 objectName: "directoryEntryDelegate"
                 // A newly inserted first row can receive view focus after the editor becomes visible.
@@ -252,7 +252,7 @@ Item {
                 leftPadding: 0
                 rightPadding: 0
                 currentItemSelects: false
-                keyboardCursor: ListView.isCurrentItem && (delegate.activeFocus || delegate.ListView.view.activeFocus)
+                keyboardCursor: !inlineEditor.activeFocus && ListView.isCurrentItem && (delegate.activeFocus || delegate.ListView.view.activeFocus)
                 // The count notifier also covers membership changes with an unchanged count.
                 highlighted: root.controller.vim.selectedCount > 0 && root.controller.vim.isRowSelected(delegate.index)
                 columns: detailColumns
@@ -276,6 +276,7 @@ Item {
                     Browser.FileTypeIcon {
                         objectName: "iconColumnField"
                         iconName: delegate.iconName
+                        selectedForeground: delegate.selected ? delegate.contentForeground : undefined
                         isDirectory: delegate.isDir
                         extent: root.iconColumnWidth
                         preferLogicalSize: true
@@ -321,7 +322,8 @@ Item {
                                     role: HnTypographyRole.Body
                                     rawText: modelData.text
                                     textFormat: Text.PlainText
-                                    color: modelData.matched ? HoloniightPalette.accentCyan : delegate.typeColor
+                                    font.underline: delegate.selected && modelData.matched && delegate.typeWeight === Font.Bold
+                                    color: !delegate.selected && modelData.matched ? HoloniightPalette.accentCyan : delegate.typeColor
                                     font.weight: modelData.matched ? Font.Bold : delegate.typeWeight
                                     // Italic tracks isSymlink alone, never the search match state
                                     // (REQ-F-009): a symlink's name stays italic in every run.

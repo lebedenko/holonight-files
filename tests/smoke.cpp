@@ -879,6 +879,18 @@ TEST(Files, EntryNameSearchOverridesColorAndWeightWhilePreservingItalic) {
                                                                  : symlink ? "HoloniightPalette.textSecondary"
                                                                            : "HoloniightPalette.textPrimary"));
       }
+      auto* current = loaded.list->property("currentItem").value<QQuickItem*>();
+      ASSERT_NE(current, nullptr);
+      current->setProperty("checked", true);
+      for (auto* run : runs) {
+        const bool matched = run->property("rawText").toString() == "entry";
+        EXPECT_EQ(run->property("color"), current->property("contentForeground"));
+        const auto font = run->property("font").value<QFont>();
+        EXPECT_EQ(font.underline(), matched && folder && !symlink);
+        EXPECT_EQ(font.bold(), matched || (folder && !symlink));
+        EXPECT_EQ(font.italic(), symlink);
+      }
+      current->setProperty("checked", false);
       controller.commitSearchEditing();
       ASSERT_EQ(controller.vim()->currentMode(), VimModeController::Mode::Normal);
       ASSERT_TRUE(QTest::qWaitFor([&] { return filenameRunsFor(loaded.list, name).size() == 1; }));
@@ -1783,6 +1795,13 @@ TEST(Files, PromptsCaptureKeysAndCtrlCInEveryModeWithoutChangingEditorState) {
       ASSERT_TRUE(QTest::qWaitFor(
           [&] { return window->activeFocusItem() && window->activeFocusItem()->objectName() == name; }));
       editor = window->activeFocusItem();
+      if (modeName == "insert") {
+        auto* list = window->findChild<QQuickItem*>("directoryListView");
+        ASSERT_NE(list, nullptr);
+        auto* row = list->property("currentItem").value<QQuickItem*>();
+        ASSERT_NE(row, nullptr);
+        EXPECT_FALSE(row->property("keyboardCursor").toBool());
+      }
       editor->setProperty("text", "draft-name");
       ASSERT_TRUE(QMetaObject::invokeMethod(editor, "select", Q_ARG(int, 1), Q_ARG(int, 5)));
     }
@@ -3439,7 +3458,15 @@ TEST(Files, SelectionHighlightsFollowMembershipInBothPresentations) {
       for (auto entry = entries.cbegin(); entry != entries.cend(); ++entry) {
         auto* overlay = findVisual(entry.value(), "hnSelectableDelegateSelectedOverlay");
         ASSERT_NE(overlay, nullptr);
+        EXPECT_EQ(entry.value()->property("solidSelection").toBool(), !icons);
         EXPECT_EQ(entry.value()->property("highlighted").toBool(), overlay->isVisible());
+        if (!icons && overlay->isVisible()) {
+          for (const auto* name : {"filenameRun", "sizeColumnField", "modifiedColumnField"}) {
+            auto* field = findVisual(entry.value(), name);
+            ASSERT_NE(field, nullptr);
+            EXPECT_EQ(field->property("color"), entry.value()->property("contentForeground"));
+          }
+        }
         if (overlay->isVisible()) {
           highlighted.append(entry.key());
         }
