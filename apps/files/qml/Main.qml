@@ -15,10 +15,10 @@ HnApplicationWindow {
     required property DirectoryController controller
     property FilesPreferences preferences: null
     readonly property bool vimNavigation: HnInputPreferences.vimNavigation
-    readonly property bool historyEnabled: !headerBar.editingLocation && controller.historyNavigationEnabled
+    readonly property bool historyEnabled: !commands.visible && !headerBar.editingLocation && controller.historyNavigationEnabled
     readonly property bool navigationEnabled: historyEnabled && !pathFinder.visible
     readonly property bool panelFocusEnabled: navigationEnabled && vimNavigation
-    readonly property bool windowShortcutsEnabled: !headerBar.editingLocation && !pathFinder.visible && !controller.tasks.hasPrompt
+    readonly property bool windowShortcutsEnabled: !commands.visible && !headerBar.editingLocation && !pathFinder.visible && !controller.tasks.hasPrompt
     readonly property bool normalShortcutsEnabled: windowShortcutsEnabled && controller.vim.currentMode === VimModeController.Normal
     property real sidebarWidth: 220
     width: 1000
@@ -123,6 +123,7 @@ HnApplicationWindow {
         // while SEARCH's own TextField holds it — which handleKey()'s per-character dispatch
         // chain can't guarantee without special-casing every mode (see DESIGN.md Interfaces).
         sequence: "Ctrl+C"
+        enabled: !commands.visible
         onActivated: window.controller.tasks.cancelCurrentTask()
     }
     Shortcut {
@@ -132,9 +133,53 @@ HnApplicationWindow {
     }
     Connections {
         target: window.controller
+        function onCommandPaletteRequested(): void {
+            window.openCommands();
+        }
         function onFinderRequested(directoriesOnly: bool): void {
             if (!pathFinder.visible)
                 pathFinder.start(directoriesOnly);
+        }
+    }
+
+    readonly property bool commandPaletteVisible: commands.visible
+    readonly property bool canOpenCommands: normalShortcutsEnabled && !controller.quickLookOpen && !controller.finderOpen && browsingFocus
+    readonly property bool browsingFocus: {
+        for (let item = activeFocusItem; item; item = item.parent) {
+            if (item === directoryListing || item === headerBar || item === sidebarPanel || item === trashView)
+                return true;
+        }
+        return false;
+    }
+
+    function openCommands(): void {
+        if (canOpenCommands) {
+            controller.resetNavigationInput();
+            commands.open();
+        }
+    }
+
+    Shortcut {
+        sequence: "Ctrl+Shift+P"
+        autoRepeat: false
+        enabled: window.canOpenCommands
+        onActivated: window.openCommands()
+    }
+    HnCommandPalette {
+        id: commands
+        objectName: "filesCommandPalette"
+        commandModel: FilesCommands {
+            controller: window.controller
+            onFind: directoriesOnly => pathFinder.start(directoriesOnly)
+            onToggleFullscreen: window.toggleFullscreen()
+            onCloseWindow: window.close()
+        }
+        Connections {
+            target: window.controller.tasks
+            function onChanged(): void {
+                if (window.controller.tasks.hasPrompt)
+                    commands.close();
+            }
         }
     }
 
@@ -144,6 +189,14 @@ HnApplicationWindow {
     }
 
     ColumnLayout {
+        // The listing routes colon itself. Other panels bubble unhandled text here.
+        Keys.onPressed: event => {
+            if (window.canOpenCommands && event.text === ":" && (event.modifiers === Qt.NoModifier || event.modifiers === Qt.ShiftModifier)) {
+                event.accepted = true;
+                if (!event.isAutoRepeat)
+                    window.openCommands();
+            }
+        }
         anchors.fill: parent
         spacing: 0
 

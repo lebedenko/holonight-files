@@ -930,14 +930,17 @@ TEST(DirectoryController, OAboveThePlaceholderPlacesItImmediatelyBeforeTheCursor
   controller.cancelInsertEditing();
 }
 
-TEST(DirectoryController, ColonIsANoOpInNormalMode) {
+TEST(DirectoryController, ColonRequestsPaletteInNormalMode) {
   QTemporaryDir dir(fixturePattern("no-command-mode"));
   ASSERT_TRUE(dir.isValid());
   writeFile(dir, "a.txt");
   DirectoryController controller;
   controller.open(dir.path());
   ASSERT_TRUE(settled(controller));
-  EXPECT_TRUE(controller.handleKey(":"));  // REQ-C-006: consumed, no mode change
+  int requests = 0;
+  QObject::connect(&controller, &DirectoryController::commandPaletteRequested, [&] { ++requests; });
+  EXPECT_TRUE(controller.handleKey(":"));
+  EXPECT_EQ(requests, 1);
   EXPECT_EQ(controller.vim()->currentMode(), VimModeController::Mode::Normal);
 }
 

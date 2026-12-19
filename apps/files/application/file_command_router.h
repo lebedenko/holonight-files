@@ -44,6 +44,7 @@ struct FileCommand {
     HalfPage,
     Page,
     SwapVisualEnd,
+    CommandPalette,
     FindFile,
     ChangeDirectory,
   };

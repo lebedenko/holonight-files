@@ -8,6 +8,10 @@
 #include <QQuickWindow>
 
 namespace {
+bool paletteOwnsInput(const QQuickWindow& window, const TaskManager& tasks) {
+  return window.property("commandPaletteVisible").toBool() && !tasks.hasPrompt();
+}
+
 bool handleHistoryMouseEvent(DirectoryController& controller, QMouseEvent* event) {
   const auto button = event->button();
   if (button != Qt::BackButton && button != Qt::ForwardButton) {
@@ -37,6 +41,10 @@ bool WindowEventFilter::eventFilter(QObject* watched, QEvent* event) {
     window = item->window();
   }
   if ((window == nullptr) || window->property("controller").value<DirectoryController*>() != &controller_) {
+    return false;
+  }
+  // The palette owns editing keys (including Ctrl+C) and blocks mouse history navigation.
+  if (paletteOwnsInput(*window, *controller_.tasks())) {
     return false;
   }
   if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonRelease) {

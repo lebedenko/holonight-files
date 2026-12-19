@@ -46,7 +46,8 @@ bool FileCommandRouter::handleNormalToggleAndNavigationKey(const QString& key) {
 bool FileCommandRouter::handleModeTransitionKey(const QString& key) {
   if (key == u":") {
     takeCount();
-    return true;  // REQ-C-006: no command palette this cycle
+    command_.kind = FileCommand::Kind::CommandPalette;
+    return true;
   }
   if (key == u"v" || key == u"V") {
     takeCount();

@@ -164,6 +164,7 @@ class DirectoryController : public QObject {
   void finderOpenChanged();
   void gridColumnsChanged();
   void navigated();
+  void commandPaletteRequested();
   void finderRequested(bool directoriesOnly);
   void shutdownFinished();
 

@@ -10,6 +10,7 @@
 #include "settings_fixtures.h"
 #include "sidebar_navigator.h"
 
+#include <QClipboard>
 #include <QDir>
 #include <QFile>
 #include <QIcon>
@@ -997,4 +998,90 @@ TEST(WindowPanelFocus, CollectionsHaveOneTabStopAndOneCursor) {
     EXPECT_TRUE(view->hasActiveFocus());
     EXPECT_EQ(rendered.controller.cursorRow(), row);
   }
+}
+
+TEST(CommandPalette, KeyboardAndFinderInBothProfiles) {
+  for (const bool vim : {false, true}) {
+    SCOPED_TRACE(vim);
+    QTemporaryDir config;
+    files_test::ScopedXdgConfigHome guard(config.path());
+    QDir().mkpath(config.filePath("holonight"));
+    files_test::writeFile(config, "holonight/config.toml",
+                          vim ? "[input]\nnavigation = 'vim-navigation'\n" : "[input]\nnavigation = 'standard'\n");
+    files_test::ScopedEnvironmentVariable home("HOME", config.path());
+    files_test::ScopedEnvironmentVariable cache("XDG_CACHE_HOME", config.filePath("cache"));
+    HistoryWindow rendered;
+    ASSERT_TRUE(rendered.start());
+    auto* window = rendered.window;
+    auto* popup = window->findChild<QObject*>("filesCommandPalette");
+    ASSERT_NE(popup, nullptr);
+    auto visible = [&] { return popup->property("visible").toBool(); };
+    auto* sidebar = window->findChild<QQuickItem*>("sidebarPanel");
+    ASSERT_NE(sidebar, nullptr);
+    sidebar->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Colon, Qt::ShiftModifier);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return popup->property("opened").toBool(); }));
+    QTest::keyClick(window, Qt::Key_Escape);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !visible() && sidebar->hasActiveFocus(); }));
+    rendered.list->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Colon, Qt::ShiftModifier);
+    ASSERT_TRUE(QTest::qWaitFor(visible));
+    ASSERT_TRUE(QTest::qWaitFor(
+        [&] { return window->activeFocusItem() && window->activeFocusItem()->objectName() == "commandQuery"; }));
+    QTest::keyClick(window, Qt::Key_Q);
+    EXPECT_TRUE(window->isVisible());
+    EXPECT_EQ(window->activeFocusItem()->property("text").toString(), "q");
+    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+    auto* tasks = rendered.controller.tasks();
+    tasks->enqueueCopy({rendered.a + "/1.txt"}, config.path());
+    tasks->enqueueCopy({rendered.a + "/2.txt"}, config.path());
+    ASSERT_TRUE(tasks->busy());
+    QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !tasks->busy(); }));
+    EXPECT_TRUE(QFile::exists(config.filePath("2.txt")));
+    EXPECT_EQ(QGuiApplication::clipboard()->text(), "q");
+    QTest::keyClick(window, Qt::Key_Escape);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !visible() && rendered.list->hasActiveFocus(); }));
+    QTest::keyClick(window, Qt::Key_P, Qt::ControlModifier | Qt::ShiftModifier);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return popup->property("opened").toBool(); }));
+    QTest::keyClick(window, vim ? Qt::Key_C : Qt::Key_F);
+    QTest::keyClick(window, vim ? Qt::Key_D : Qt::Key_F);
+    QTest::keyClick(window, Qt::Key_Return);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return rendered.controller.finderOpen(); }));
+    EXPECT_FALSE(visible());
+    auto* finder = window->findChild<QObject*>("pathFinderPopup");
+    ASSERT_NE(finder, nullptr);
+    EXPECT_EQ(finder->property("directoriesOnly").toBool(), vim);
+  }
+}
+
+TEST(CommandPalette, WindowActionsAndBlockedContexts) {
+  HistoryWindow rendered;
+  ASSERT_TRUE(rendered.start());
+  auto* window = rendered.window;
+  auto* popup = window->findChild<QObject*>("filesCommandPalette");
+  ASSERT_NE(popup, nullptr);
+  auto open = [&] { QTest::keyClick(window, Qt::Key_P, Qt::ControlModifier | Qt::ShiftModifier); };
+  QTest::keyClick(window, Qt::Key_V);
+  open();
+  EXPECT_FALSE(popup->property("visible").toBool());
+  QTest::keyClick(window, Qt::Key_Escape);
+  auto run = [&](const QByteArray& alias) {
+    open();
+    if (!QTest::qWaitFor([&] { return popup->property("opened").toBool(); })) {
+      return false;
+    }
+    for (auto character : alias) {
+      QTest::keyClick(window, character);
+    }
+    QTest::keyClick(window, Qt::Key_Return);
+    return QTest::qWaitFor([&] { return !popup->property("visible").toBool(); });
+  };
+  const bool hidden = rendered.controller.listing()->hiddenVisible();
+  ASSERT_TRUE(run("hid"));
+  EXPECT_NE(rendered.controller.listing()->hiddenVisible(), hidden);
+  ASSERT_TRUE(run("full"));
+  EXPECT_EQ(window->visibility(), QWindow::FullScreen);
+  ASSERT_TRUE(run("q"));
+  EXPECT_FALSE(window->isVisible());
 }

@@ -526,6 +526,9 @@ void DirectoryController::execute(const FileCommand& command) {
       setCursorRow(target);
       break;
     }
+    case Kind::CommandPalette:
+      emit commandPaletteRequested();
+      break;
     case Kind::FindFile:
       emit finderRequested(false);
       break;

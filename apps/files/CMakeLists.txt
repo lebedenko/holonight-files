@@ -85,6 +85,7 @@ function(add_files_application target)
   set(module_qml)
   foreach(file
     qml/Main.qml
+    qml/FilesCommands.qml
     qml/TrashView.qml
     qml/PathFinderPopup.qml
     qml/AppHeaderBar.qml

@@ -167,10 +167,16 @@ a recolored input, and permission failures surface only at commit time. There is
 Folder navigation cancels unfinished edits and clears modal/search state. Listings
 and sort/filter settings stay stable during INSERT; commit/cancel refreshes external
 changes. Creation is exclusive, and touch changes the entry’s own mtime, including
-symlinks. NORMAL Escape closes Quick Look first, then retains fullscreen exit. There is
-still no `:` command palette — see
-[modal editing verification](docs/sdd/vim-modal-editing/VERIFICATION.md) for scope
-and known limitations.
+symlinks. NORMAL Escape closes Quick Look first, then retains fullscreen exit.
+
+In normal browsing, press `:` or `Ctrl+Shift+P` in either navigation profile to open
+the [command palette](docs/sdd/command-palette.md). Search by title or alias,
+move with arrows, Tab, Shift+Tab or Page Up/Down, and press Enter to run.
+Use `:ff` for Find File, `:cd` for Jump to Directory, `:hidden` to toggle hidden
+files, `:fullscreen` to toggle fullscreen, or `:q` to close the window.
+Ctrl+C copies selected query text. Press Escape to dismiss before using
+Ctrl+C to cancel a running file operation.
+
 Stage 4 ("File operations") adds asynchronous, cancellable copy/move/trash over a
 single clipboard register: `yy`/`dd` (NORMAL, doubled key) yank/cut the entry under
 the cursor; `y`/`d` (VISUAL, single key) act on the whole selection and return to

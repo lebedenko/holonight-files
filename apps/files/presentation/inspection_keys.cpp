@@ -75,7 +75,7 @@ bool InspectionKeys::press(int key, const QString& text, int modifiers, bool aut
       input != "ArrowDown") {
     return false;
   }
-  if (input == " " && autoRepeat) {
+  if ((input == " " || input == ":") && autoRepeat) {
     return true;
   }
   return !input.isEmpty() && controller != nullptr && controller->handleKey(input);

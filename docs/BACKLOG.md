@@ -92,8 +92,8 @@ consuming application (e.g. holonight-viewer, a future launcher) needs them.
 - **Stage 3 — Modal editing**: `VimModeController` implements NORMAL/VISUAL/SEARCH/INSERT,
   inline rename/create and synchronous mkdir/touch; `/` fuzzy jump with literal match
   highlighting and NORMAL `n`/`N` repetition; `v`/`V` range selection without filesystem
-  consumers. COMMAND mode and the `:` palette are explicitly deferred to a future
-  approved cycle. See [verification](sdd/vim-modal-editing/VERIFICATION.md) for checks
+  consumers. The [command palette](sdd/command-palette.md) adds a browsing overlay.
+  See [verification](sdd/vim-modal-editing/VERIFICATION.md) for the original checks
   and pending native acceptance.
 - **Stage 4 — File operations** (safety remediation implemented; acceptance tracked in
   [verification](sdd/file-operations/VERIFICATION.md)): `FileOperationService`
