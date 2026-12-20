@@ -13,7 +13,7 @@
   },
   {
     "name": "holonight-qt",
-    "revision": "c6036e825e02d90f43b165197adf440a36d1bc06"
+    "revision": "3dc091e7efc75d563a23c29d908e3b9ba13008b4"
   },
   {
     "name": "holonight-images",
@@ -29,7 +29,7 @@
   },
   {
     "name": "holonight-file-browser",
-    "revision": "68f4d23f995db6a844546566ff4c938d484af5a5",
+    "revision": "d00f821bfd2c86f9c65efde792b48e2683222c22",
     "options": []
   },
   {
