@@ -368,6 +368,22 @@ TEST(FileDrop, OffscreenListingRecomputesTargetsAndClampsEdgeScrolling) {
     ASSERT_TRUE(area->hovering());
     const int first = area->property("targetRow").toInt();
     ASSERT_GE(first, 0);
+    if (!icons) {
+      auto* edge = area->findChild<QQuickItem*>("selectedDropEdge");
+      ASSERT_NE(edge, nullptr);
+      EXPECT_FALSE(edge->isVisible());
+      controller.vim()->enterVisual(first);
+      EXPECT_TRUE(edge->isVisible());
+      QDragMoveEvent rejected(dragPosition(bottom), Qt::CopyAction, &mime, Qt::LeftButton, Qt::AltModifier);
+      QCoreApplication::sendEvent(area, &rejected);
+      EXPECT_EQ(area->action(), Qt::IgnoreAction);
+      EXPECT_FALSE(edge->isVisible());
+      QDragMoveEvent accepted(dragPosition(bottom), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+      QCoreApplication::sendEvent(area, &accepted);
+      EXPECT_TRUE(edge->isVisible());
+      controller.vim()->exitVisual();
+      EXPECT_FALSE(edge->isVisible());
+    }
     ASSERT_TRUE(QTest::qWaitFor([&] { return area->property("targetRow").toInt() > first; }));
     const qreal maximum =
         list->property("originY").toReal() + list->property("contentHeight").toReal() - list->height();

@@ -454,15 +454,19 @@ Item {
             anchors.fill: parent
             color: "transparent"
             border.width: dropArea.hovering ? 2 : 0
-            border.color: dropArea.action === Qt.IgnoreAction ? HoloniightPalette.textMuted : HoloniightPalette.accentCyan
+            border.color: dropArea.action === Qt.IgnoreAction ? HoloniightPalette.textMuted : HoloniightPalette.selectionIndicator
         }
         HnLabel {
             visible: dropArea.hovering
+            z: 1
+            padding: 4
+            background: Rectangle { color: HoloniightPalette.surfaceRaised }
             x: Math.max(0, Math.min(dropArea.width - width, dropArea.position.x + 12))
             y: Math.max(0, Math.min(dropArea.height - height, dropArea.position.y + 12))
             rawText: dropArea.action === Qt.CopyAction ? qsTr("Copy here") : dropArea.action === Qt.MoveAction ? qsTr("Move here") : qsTr("Can't drop here")
         }
         Rectangle {
+            id: rowOutline
             readonly property var target: dropArea.targetRow >= 0 ? listView.itemAtIndex(dropArea.targetRow) : null
             visible: dropArea.hovering && target !== null && root.controller.dropDestination(dropArea.targetRow) !== root.controller.currentPath
             x: listView.x
@@ -471,7 +475,15 @@ Item {
             height: target ? target.height : 0
             color: "transparent"
             border.width: 2
-            border.color: dropArea.action === Qt.IgnoreAction ? HoloniightPalette.textMuted : HoloniightPalette.accentCyan
+            border.color: dropArea.action === Qt.IgnoreAction ? HoloniightPalette.textMuted : HoloniightPalette.selectionIndicator
+            Rectangle {
+                objectName: "selectedDropEdge"
+                anchors.fill: parent
+                anchors.margins: rowOutline.border.width
+                visible: dropArea.action !== Qt.IgnoreAction && rowOutline.target !== null && rowOutline.target.selected
+                color: "transparent"
+                border.color: HoloniightPalette.onPrimary
+            }
         }
         Timer {
             interval: 75

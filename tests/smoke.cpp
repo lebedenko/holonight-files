@@ -3348,9 +3348,9 @@ TEST(Files, MarkdownQuickLookStyleTracksThemeChanges) {
   ASSERT_TRUE(dir.isValid());
   const files_test::ScopedEnvironmentVariable configGuard("XDG_CONFIG_HOME", dir.filePath("config"));
   ASSERT_TRUE(QDir().mkpath(dir.filePath("config/holonight")));
-  const auto appearance = [&](const QByteArray& scheme, int size = 12) {
+  const auto appearance = [&](const QByteArray& scheme, int size = 12, const QByteArray& accent = "blue") {
     QByteArray contents =
-        "version = 1\n[theme]\nscheme = \"" + scheme + "\"\naccent = \"blue\"\n" +
+        "version = 1\n[theme]\nscheme = \"" + scheme + "\"\naccent = \"" + accent + "\"\n" +
         "[typography]\nui_family = \"sans-serif\"\nui_size = 12\nmonospace_family = \"monospace\"\n"
         "monospace_size = 12\ntitle_family = \"sans-serif\"\ntitle_size = 20\ndisplay_family = \"sans-serif\"\n"
         "display_size = 24\n[icons]\ntheme = \"HoloNight\"\nfallback = \"Papirus\"\ncursor = \"default\"\n"
@@ -3360,7 +3360,9 @@ TEST(Files, MarkdownQuickLookStyleTracksThemeChanges) {
   };
   ASSERT_FALSE(appearance("holonight-dark").isEmpty());
   ASSERT_TRUE(QDir(dir.path()).mkdir("documents"));
-  ASSERT_FALSE(files_test::writeFile(dir, "documents/readme.md", "# Heading\n\nBody with `code`\n").isEmpty());
+  const auto source =
+      QByteArray("# Heading\n\n") + QByteArray("[Example](https://example.org) with `code`\n\n").repeated(80);
+  ASSERT_FALSE(files_test::writeFile(dir, "documents/readme.md", source).isEmpty());
   QuickLookHarness harness;
   ASSERT_NO_FATAL_FAILURE(loadQuickLookHarness(harness, dir.filePath("documents")));
   ASSERT_NO_FATAL_FAILURE(openQuickLook(harness));
@@ -3370,6 +3372,19 @@ TEST(Files, MarkdownQuickLookStyleTracksThemeChanges) {
   ASSERT_NE(style, nullptr);
   auto* theme = harness.engine.singletonInstance<QObject*>("Holonight.Core", "HolonightTheme");
   ASSERT_NE(theme, nullptr);
+  auto* scroller = harness.window->findChild<QQuickItem*>("quickLookMarkdown");
+  ASSERT_NE(scroller, nullptr);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return scroller->property("contentHeight").toReal() > scroller->height(); }));
+  ASSERT_TRUE(QMetaObject::invokeMethod(scroller, "scrollLine", Q_ARG(int, 1)));
+  const auto offset = scroller->property("contentY").toReal();
+  ASSERT_GT(offset, 0);
+  const auto blue = style->property("linkColor").value<QColor>();
+  ASSERT_FALSE(appearance("holonight-dark", 12, "yellow").isEmpty());
+  ASSERT_TRUE(QMetaObject::invokeMethod(theme, "reload"));
+  ASSERT_TRUE(QTest::qWaitFor([&] { return style->property("linkColor").value<QColor>() != blue; }));
+  EXPECT_EQ(style->property("linkColor").value<QColor>(), paletteColor(harness.engine, "primary"));
+  EXPECT_EQ(view->property("markdown").toString(), QString::fromUtf8(source));
+  EXPECT_EQ(scroller->property("contentY").toReal(), offset);
   const auto initialFont = style->property("bodyFont").value<QFont>();
   const auto initialHeading = style->property("h1Font").value<QFont>();
   QByteArray previousScheme("holonight-dark");
@@ -3392,7 +3407,7 @@ TEST(Files, MarkdownQuickLookStyleTracksThemeChanges) {
     const bool dark = scheme == "holonight-dark";
     EXPECT_EQ(style->property("preset").toInt(), dark ? 2 : 1);
     EXPECT_EQ(style->property("codeBlockColor").value<QColor>(), paletteColor(harness.engine, "textPrimary"));
-    EXPECT_EQ(style->property("linkColor").value<QColor>(), paletteColor(harness.engine, "accentBlue"));
+    EXPECT_EQ(style->property("linkColor").value<QColor>(), paletteColor(harness.engine, "primary"));
     EXPECT_EQ(style->property("quoteRuleColor").value<QColor>(), paletteColor(harness.engine, "borderSubtle"));
     EXPECT_EQ(style->property("thematicBreakColor").value<QColor>(), paletteColor(harness.engine, "borderSubtle"));
     auto* headings = style->property("headings").value<QObject*>();

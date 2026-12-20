@@ -127,8 +127,8 @@ Item {
                 y: Math.min(rectangleSelection.start.y, rectangleSelection.end.y) - listView.contentY
                 width: Math.abs(rectangleSelection.end.x - rectangleSelection.start.x)
                 height: Math.abs(rectangleSelection.end.y - rectangleSelection.start.y)
-                color: Qt.alpha(HoloniightPalette.accentViolet, 0.15)
-                border.color: HoloniightPalette.accentViolet
+                color: HoloniightPalette.surfaceSelected
+                border.color: HoloniightPalette.selectionIndicator
             }
             Timer {
                 interval: 40
@@ -398,10 +398,13 @@ Item {
             anchors.fill: parent
             color: "transparent"
             border.width: dropArea.hovering ? 2 : 0
-            border.color: dropArea.action === Qt.IgnoreAction ? HoloniightPalette.textMuted : HoloniightPalette.accentCyan
+            border.color: dropArea.action === Qt.IgnoreAction ? HoloniightPalette.textMuted : HoloniightPalette.selectionIndicator
         }
         HnLabel {
             visible: dropArea.hovering
+            z: 1
+            padding: 4
+            background: Rectangle { color: HoloniightPalette.surfaceRaised }
             x: Math.max(0, Math.min(dropArea.width - width, dropArea.position.x + 12))
             y: Math.max(0, Math.min(dropArea.height - height, dropArea.position.y + 12))
             rawText: dropArea.action === Qt.CopyAction ? qsTr("Copy here") : dropArea.action === Qt.MoveAction ? qsTr("Move here") : qsTr("Can't drop here")
@@ -416,7 +419,7 @@ Item {
             height: target ? target.height - 8 : 0
             color: "transparent"
             border.width: 2
-            border.color: dropArea.action === Qt.IgnoreAction ? HoloniightPalette.textMuted : HoloniightPalette.accentCyan
+            border.color: dropArea.action === Qt.IgnoreAction ? HoloniightPalette.textMuted : HoloniightPalette.selectionIndicator
         }
         Timer {
             interval: 75
