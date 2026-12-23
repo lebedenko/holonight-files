@@ -481,6 +481,7 @@
     "PlacesWindow.CrossingIntoDevicesRevealsTheFocusedRow",
     "PlacesWindow.DeviceErrorsReachTheStatusBarNotTheSidebar",
     "PlacesWindow.DeviceRowsCentreIconAndRemovalControlAndAbsorbWidth",
+    "PlacesWindow.DeviceArtworkTracksSidebarAndDriveMovement",
     "PlacesWindow.DeviceIconsTrackMetadataAndTheme",
     "PlacesWindow.DeviceRowsFallBackToABundledIcon",
     "PlacesWindow.DriveEjectClickIsIndependentOfExpansion",

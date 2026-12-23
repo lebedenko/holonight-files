@@ -25,6 +25,7 @@
 #include <StorageBackend.h>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
@@ -619,10 +620,69 @@ TEST(PlacesWindow, ExternalAndOpticalRowsShowOneSharedEjectControl) {
             evaluateIn(view.part("disc", "deviceRemoveButton"), "Accessible.name").toString());
 }
 
+namespace {
+void expectAlignedArtwork(QQuickItem* icon, QQuickItem* slot) {
+  ASSERT_NE(icon, nullptr);
+  ASSERT_NE(slot, nullptr);
+  auto* image = icon->findChild<QQuickItem*>();
+  ASSERT_NE(image, nullptr);
+  ASSERT_TRUE(image->isVisible());
+  ASSERT_EQ(image->property("status").toInt(), 1);
+  EXPECT_TRUE(image->smooth());
+  EXPECT_EQ(image->size(), QSizeF(24, 24));
+  EXPECT_EQ(image->size(), slot->size());
+  const auto dpr = image->window()->devicePixelRatio();
+  const auto position = image->mapToScene({}) * dpr;
+  const auto origin = slot->mapToScene({}) * dpr;
+  EXPECT_NEAR(position.x(), std::round(origin.x()), 1e-6);
+  EXPECT_NEAR(position.y(), std::round(origin.y()), 1e-6);
+}
+}  // namespace
+
+TEST(PlacesWindow, DeviceArtworkTracksSidebarAndDriveMovement) {
+  const SeededUserDirs seeded(6);
+  QTemporaryDir root;
+  ASSERT_TRUE(files_test::writeTinyTheme(root));
+  const auto restore = files_test::scopedIconTheme({root.path()}, "tiny-test-theme");
+  DevicesWindow view;
+  ASSERT_TRUE(view.startWith({files_test::storageDrive("disk"), files_test::storageDrive("stick")},
+                             {mountedVolume("a", "disk", "/media/a"), files_test::storageVolume("b", "disk"),
+                              files_test::storageVolume("usb", "stick")}));
+  view.window->setMinimumHeight(0);
+  view.window->resize(800, 280);
+  view.setSidebarWidth(220);
+  const auto check = [&](const QString& target) {
+    SCOPED_TRACE(target.toStdString());
+    expectAlignedArtwork(view.part(target, "deviceFallbackIcon"), view.part(target, "deviceIcon"));
+  };
+  check("a");
+  check("b");
+  check("usb");
+  ASSERT_TRUE(view.sidebar->property("contentHeight").toReal() > view.sidebar->height());
+  view.sidebar->setProperty("contentY", 13.25);
+  check("b");
+  view.sidebar->setX(view.sidebar->x() + 0.375);
+  check("a");
+  check("usb");
+  view.setSidebarWidth(400);
+  check("b");
+  check("usb");
+  for (const int count : {2, 4}) {
+    view.controller.sidebarDevices()->activate("disk");
+    ASSERT_TRUE(QTest::qWaitFor([&] {
+      return view.devices_list->property("count").toInt() == count && view.part("usb", "deviceIcon") != nullptr;
+    }));
+    check("usb");
+  }
+  check("a");
+  check("b");
+}
+
 TEST(PlacesWindow, DeviceIconsTrackMetadataAndTheme) {
   QTemporaryDir root;
-  ASSERT_TRUE(files_test::writeIconTheme(root, "devices", {"drive-ssd", "drive-harddisk", "drive-optical"}));
-  ASSERT_TRUE(files_test::writeIconTheme(root, "alternate", {"media-optical"}));
+  ASSERT_TRUE(files_test::writeIconTheme(root, "devices",
+                                         {"drive-ssd-symbolic", "drive-ssd", "drive-harddisk", "drive-optical"}));
+  ASSERT_TRUE(files_test::writeIconTheme(root, "alternate", {"media-optical-symbolic"}));
   ASSERT_TRUE(files_test::writeIconTheme(root, "minimal", {"drive-removable-media"}));
   const auto restore = files_test::scopedIconTheme({root.path()}, "devices");
   DevicesWindow view;
@@ -631,7 +691,7 @@ TEST(PlacesWindow, DeviceIconsTrackMetadataAndTheme) {
   ASSERT_TRUE(view.startWith({disk, opticalDrive("dvd", true)},
                              {files_test::storageVolume("usb", "disk"), files_test::storageVolume("disc", "dvd")}));
   const auto renders = [&](const QString& target, const QString& name) {
-    return QTest::qWaitFor([&] {
+    const bool ready = QTest::qWaitFor([&] {
       auto* icon = view.part(target, "deviceThemeIcon");
       if (icon == nullptr || !icon->isVisible() || icon->property("name").toString() != name) {
         return false;
@@ -640,8 +700,19 @@ TEST(PlacesWindow, DeviceIconsTrackMetadataAndTheme) {
       return !images.isEmpty() && images.first()->property("status").toInt() == 1 &&
              images.first()->property("source").toUrl().path() == "/" + name;
     });
+    if (ready) {
+      auto* icon = view.part(target, "deviceThemeIcon");
+      const bool symbolic = name.endsWith("-symbolic");
+      EXPECT_EQ(icon->property("rendering").toInt(),
+                evaluateIn(icon, symbolic ? "HnIcon.Semantic" : "HnIcon.Original").toInt());
+      if (symbolic) {
+        EXPECT_EQ(icon->property("normalColor"), evaluateIn(icon, "HoloniightPalette.textPrimary"));
+      }
+      expectAlignedArtwork(icon, view.part(target, "deviceIcon"));
+    }
+    return ready;
   };
-  ASSERT_TRUE(renders("usb", "drive-ssd"));
+  ASSERT_TRUE(renders("usb", "drive-ssd-symbolic"));
   auto* deviceIcon = view.part("usb", "deviceThemeIcon");
   EXPECT_EQ(deviceIcon->width(), evaluateIn(deviceIcon, "HnMetrics.iconSize(HnControlSize.Hero)").toReal());
   EXPECT_EQ(deviceIcon->width(), deviceIcon->property("size").toInt());
@@ -658,10 +729,20 @@ TEST(PlacesWindow, DeviceIconsTrackMetadataAndTheme) {
   QIcon::setFallbackThemeName("alternate");
   QIcon::setThemeName("minimal");
   ASSERT_TRUE(QMetaObject::invokeMethod(theme, "themeChanged"));
-  ASSERT_TRUE(renders("disc", "media-optical"));
+  ASSERT_TRUE(renders("disc", "media-optical-symbolic"));
   QIcon::setFallbackThemeName("minimal");
   ASSERT_TRUE(QMetaObject::invokeMethod(theme, "themeChanged"));
-  EXPECT_TRUE(renders("disc", "drive-removable-media"));
+  ASSERT_TRUE(renders("disc", "drive-removable-media"));
+
+  // Force HnIcon to reject a non-empty request after a successful lookup.
+  auto* themed = view.part("disc", "deviceThemeIcon");
+  ASSERT_TRUE(themed->setProperty("name", "invalid/name"));
+  ASSERT_TRUE(themed->property("hasError").toBool());
+  EXPECT_FALSE(themed->isVisible());
+  auto* fallback = view.part("disc", "deviceFallbackIcon");
+  ASSERT_NE(fallback, nullptr);
+  EXPECT_EQ(fallback->property("normalColor"), evaluateIn(fallback, "HoloniightPalette.textPrimary"));
+  expectAlignedArtwork(fallback, view.part("disc", "deviceIcon"));
 }
 
 TEST(PlacesWindow, DeviceRowsFallBackToABundledIcon) {
@@ -677,6 +758,8 @@ TEST(PlacesWindow, DeviceRowsFallBackToABundledIcon) {
     const auto images = fallback->findChildren<QQuickItem*>();
     return fallback->isVisible() && !images.isEmpty() && images.first()->property("status").toInt() == 1;
   }));  // REQ-F-037
+  EXPECT_EQ(fallback->property("normalColor"), evaluateIn(fallback, "HoloniightPalette.textPrimary"));
+  expectAlignedArtwork(fallback, view.part("usb", "deviceIcon"));
 }
 
 TEST(PlacesWindow, CapacityBarFillsUsedSpaceInThresholdColours) {

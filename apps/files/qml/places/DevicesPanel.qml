@@ -128,6 +128,7 @@ Item {
                 // Keep drive names aligned with volume names. Render the detailed device
                 // artwork at the theme's 24-unit size and match the compact header arrows.
                 Item {
+                    id: iconSlot
                     objectName: "deviceIcon"
                     Layout.alignment: Qt.AlignVCenter
                     implicitWidth: HnMetrics.iconSize(HnControlSize.Hero)
@@ -140,20 +141,42 @@ Item {
                         name: visible ? "go-next" : ""
                         rotation: row.expanded ? 90 : 0
                     }
-                    HnIcon {
-                        id: themeIcon
-                        objectName: "deviceThemeIcon"
-                        anchors.centerIn: parent
-                        size: parent.implicitWidth
-                        name: row.driveHeader ? "" : root.iconForDrive(row.driveId, root.controller.driveIconRevision, HolonightTheme.iconTheme, HolonightTheme.fallbackIconTheme)
-                        visible: name.length > 0 && !hasError
-                    }
-                    HnIcon {
-                        objectName: "deviceFallbackIcon"
-                        anchors.centerIn: parent
-                        size: parent.implicitWidth
-                        source: visible ? "qrc:/qt/qml/HolonightFiles/icons/drive-fallback.svg" : ""
-                        visible: !row.driveHeader && !themeIcon.visible
+                    Item {
+                        width: iconSlot.width
+                        height: iconSlot.height
+                        readonly property real dpr: Window.window ? Window.window.devicePixelRatio : 1
+                        // Track every translation, including the scrolling content item.
+                        // Start at the slot so our correction never feeds back into the binding.
+                        readonly property point slotPosition: {
+                            let left = 0;
+                            let top = 0;
+                            for (let item = iconSlot; item; item = item.parent) {
+                                left += item.x;
+                                top += item.y;
+                            }
+                            return Qt.point(left, top);
+                        }
+                        x: Math.round(slotPosition.x * dpr) / dpr - slotPosition.x
+                        y: Math.round(slotPosition.y * dpr) / dpr - slotPosition.y
+
+                        HnIcon {
+                            id: themeIcon
+                            objectName: "deviceThemeIcon"
+                            anchors.centerIn: parent
+                            size: iconSlot.implicitWidth
+                            normalColor: HoloniightPalette.textPrimary
+                            rendering: name.endsWith("-symbolic") ? HnIcon.Semantic : HnIcon.Original
+                            name: row.driveHeader ? "" : root.iconForDrive(row.driveId, root.controller.driveIconRevision, HolonightTheme.iconTheme, HolonightTheme.fallbackIconTheme)
+                            visible: name.length > 0 && !hasError
+                        }
+                        HnIcon {
+                            objectName: "deviceFallbackIcon"
+                            anchors.centerIn: parent
+                            size: iconSlot.implicitWidth
+                            normalColor: HoloniightPalette.textPrimary
+                            source: visible ? "qrc:/qt/qml/HolonightFiles/icons/drive-fallback.svg" : ""
+                            visible: !row.driveHeader && !themeIcon.visible
+                        }
                     }
                 }
 
