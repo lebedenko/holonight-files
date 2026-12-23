@@ -460,7 +460,9 @@ Item {
             visible: dropArea.hovering
             z: 1
             padding: 4
-            background: Rectangle { color: HoloniightPalette.surfaceRaised }
+            background: Rectangle {
+                color: HoloniightPalette.surfaceRaised
+            }
             x: Math.max(0, Math.min(dropArea.width - width, dropArea.position.x + 12))
             y: Math.max(0, Math.min(dropArea.height - height, dropArea.position.y + 12))
             rawText: dropArea.action === Qt.CopyAction ? qsTr("Copy here") : dropArea.action === Qt.MoveAction ? qsTr("Move here") : qsTr("Can't drop here")
