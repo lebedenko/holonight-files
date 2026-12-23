@@ -510,6 +510,16 @@ LoadedWindow loadActiveWindow(DirectoryController& controller, const QString& pa
   return loaded;
 }
 
+QMap<int, QQuickItem*> entryDelegates(QQuickItem* view, const QString& delegateName) {
+  QMap<int, QQuickItem*> result;
+  for (auto* cell : view->property("contentItem").value<QQuickItem*>()->childItems()) {
+    if (auto* entry = findVisual(cell, delegateName)) {
+      result.insert(entry->property("index").toInt(), entry);
+    }
+  }
+  return result;
+}
+
 // Visible gutter labels keyed by row; delegates hang off the ListView's contentItem only visually.
 QMap<int, QQuickItem*> gutterLabels(QQuickItem* list) {
   QMap<int, QQuickItem*> labels;
@@ -1789,6 +1799,9 @@ TEST(Files, PromptsCaptureKeysAndCtrlCInEveryModeWithoutChangingEditorState) {
       ASSERT_TRUE(controller.quickLookOpen());
     }
     const auto originalMode = controller.vim()->currentMode();
+    QVariant cursor;
+    QVariant selectionStart;
+    QVariant selectionEnd;
     QQuickItem* editor = nullptr;
     if (modeName == "search" || modeName == "insert") {
       const auto name = modeName == "search" ? QStringLiteral("searchField") : QStringLiteral("inlineNameEditor");
@@ -1804,10 +1817,10 @@ TEST(Files, PromptsCaptureKeysAndCtrlCInEveryModeWithoutChangingEditorState) {
       }
       editor->setProperty("text", "draft-name");
       ASSERT_TRUE(QMetaObject::invokeMethod(editor, "select", Q_ARG(int, 1), Q_ARG(int, 5)));
+      cursor = editor->property("cursorPosition");
+      selectionStart = editor->property("selectionStart");
+      selectionEnd = editor->property("selectionEnd");
     }
-    const auto cursor = (editor != nullptr) ? editor->property("cursorPosition") : QVariant();
-    const auto selectionStart = (editor != nullptr) ? editor->property("selectionStart") : QVariant();
-    const auto selectionEnd = (editor != nullptr) ? editor->property("selectionEnd") : QVariant();
     controller.tasks()->enqueueCopy({source}, dst.path());
     ASSERT_TRUE(QTest::qWaitFor([&] { return controller.tasks()->hasPrompt(); }));
     EXPECT_FALSE(controller.quickLookOpen());
@@ -3455,21 +3468,11 @@ TEST(Files, SelectionHighlightsFollowMembershipInBothPresentations) {
     auto* view = loaded.window->findChild<QQuickItem*>(icons ? "directoryGridView" : "directoryListView");
     ASSERT_NE(view, nullptr);
     const QString delegateName = icons ? "directoryIconDelegate" : "directoryEntryDelegate";
-    const auto delegates = [&] {
-      QMap<int, QQuickItem*> result;
-      for (auto* cell : view->property("contentItem").value<QQuickItem*>()->childItems()) {
-        auto* entry = findVisual(cell, delegateName);
-        if (entry != nullptr) {
-          result.insert(entry->property("index").toInt(), entry);
-        }
-      }
-      return result;
-    };
-    ASSERT_TRUE(QTest::qWaitFor([&] { return delegates().size() == 9; }));
+    ASSERT_TRUE(QTest::qWaitFor([&] { return entryDelegates(view, delegateName).size() == 9; }));
     const auto expectSelection = [&](const QList<int>& expected) {
       QCoreApplication::processEvents();
       QList<int> highlighted;
-      const auto entries = delegates();
+      const auto entries = entryDelegates(view, delegateName);
       for (auto entry = entries.cbegin(); entry != entries.cend(); ++entry) {
         auto* overlay = findVisual(entry.value(), "hnSelectableDelegateSelectedOverlay");
         ASSERT_NE(overlay, nullptr);
