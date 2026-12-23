@@ -410,12 +410,13 @@ struct DevicesWindow : PlacesWindow {
       return false;
     }
     devices_list = window->findChild<QQuickItem*>("devicesListView");
-    return devices_list != nullptr &&
-           QTest::qWaitFor([&] { return devices_list->property("count").toInt() == controller.devices()->rowCount(); });
+    return devices_list != nullptr && QTest::qWaitFor([&] {
+             return devices_list->property("count").toInt() == controller.sidebarDevices()->rowCount();
+           });
   }
   [[nodiscard]] QQuickItem* find(const char* name) const { return window->findChild<QQuickItem*>(name); }
   [[nodiscard]] QQuickItem* deviceRow(const QString& targetId) {
-    return itemAtIndex(devices_list, controller.devices()->findRow(targetId));
+    return itemAtIndex(devices_list, controller.sidebarDevices()->findRow(targetId));
   }
   [[nodiscard]] QQuickItem* part(const QString& targetId, const char* name) {
     auto* row = deviceRow(targetId);
@@ -428,7 +429,7 @@ struct DevicesWindow : PlacesWindow {
   // Focus the sidebar with the cursor on targetId's device row.
   void focusDevice(const QString& targetId) {
     sidebar->forceActiveFocus();
-    controller.sidebarNavigator()->setCursor(SidebarNavigator::Devices, controller.devices()->findRow(targetId));
+    controller.sidebarNavigator()->setCursor(SidebarNavigator::Devices, controller.sidebarDevices()->findRow(targetId));
   }
   [[nodiscard]] bool press(int key, const QString& text = {}, Qt::KeyboardModifiers modifiers = Qt::NoModifier) const {
     return sendKey(sidebar, key, text, modifiers);
@@ -446,7 +447,7 @@ TEST(PlacesWindow, SidebarIsOneScrollAreaReachingDevices) {
   const SeededUserDirs seeded(static_cast<int>(SeededUserDirs::kKeys.size()));
   DevicesWindow view;
   ASSERT_TRUE(view.startWith({files_test::storageDrive("stick")},
-                             {files_test::storageVolume("a", "stick"), files_test::storageVolume("b", "stick")}));
+                             {mountedVolume("a", "stick", "/media/a"), files_test::storageVolume("b", "stick")}));
   view.window->setMinimumHeight(0);
   view.window->resize(800, 280);
   auto* container = view.find("sidebarContainer");
@@ -510,11 +511,13 @@ TEST(PlacesWindow, SidebarSectionsSizeToTheirRows) {
     for (int row = 0; row < deviceRows; ++row) {
       volumes.append(files_test::storageVolume(QStringLiteral("v%1").arg(row, 2, 10, QLatin1Char('0')), "stick"));
     }
+    volumes.first().mountPoints = {"/media/a"};
     ASSERT_TRUE(view.startWith({files_test::storageDrive("stick")}, volumes));
     auto* separator = view.find("sidebarSectionSeparator");
     auto* devices = view.find("devicesPanel");
     auto* placesPanel = view.find("placesPanel");
-    ASSERT_TRUE(QTest::qWaitFor([&] { return view.devices_list->property("count").toInt() == deviceRows; }));
+    ASSERT_TRUE(QTest::qWaitFor(
+        [&] { return view.devices_list->property("count").toInt() == deviceRows + (deviceRows > 1 ? 1 : 0); }));
     const auto expected = placesPanel->height() + separator->height() + devices->height();
     EXPECT_NEAR(view.sidebar->property("contentHeight").toReal(), expected, 1.0) << places + 1 + deviceRows;
     EXPECT_NEAR(view.places->height(), view.places->property("contentHeight").toReal(), 1.0);  // REQ-F-033
@@ -639,6 +642,9 @@ TEST(PlacesWindow, DeviceIconsTrackMetadataAndTheme) {
     });
   };
   ASSERT_TRUE(renders("usb", "drive-ssd"));
+  auto* deviceIcon = view.part("usb", "deviceThemeIcon");
+  EXPECT_EQ(deviceIcon->width(), evaluateIn(deviceIcon, "HnMetrics.iconSize(HnControlSize.Hero)").toReal());
+  EXPECT_EQ(deviceIcon->width(), deviceIcon->property("size").toInt());
   ASSERT_TRUE(renders("disc", "drive-optical"));
   const auto revision = view.controller.driveIconRevision();
   view.storage_backend.drives.first().rotationRate = 5400;
@@ -1069,4 +1075,65 @@ TEST(PlacesWindow, TrashNavigationRestoreConflictAndPermanentConfirmation) {
   view.controller.goBack();
   EXPECT_FALSE(view.controller.trashView());
   EXPECT_EQ(view.controller.currentPath(), view.dir.path());
+}
+
+TEST(PlacesWindow, DriveKeyboardCursorRecoversWithoutRepeatingRemoval) {
+  DevicesWindow view;
+  ASSERT_TRUE(
+      view.startWith({files_test::storageDrive()}, {files_test::storageVolume("a"), files_test::storageVolume("b")}));
+  auto* navigator = view.controller.sidebarNavigator();
+  view.focusDevice("drive");
+  EXPECT_FALSE(navigator->moveDown());
+  ASSERT_TRUE(view.press(Qt::Key_Return));
+  ASSERT_TRUE(QTest::qWaitFor([&] { return view.deviceRow("b") != nullptr; }));
+  EXPECT_FALSE(view.part("a", "deviceRemoveButton")->isVisible());
+  ASSERT_TRUE(view.press(Qt::Key_Space, " "));
+  ASSERT_TRUE(QTest::qWaitFor([&] { return view.devices_list->property("count").toInt() == 1; }));
+  view.storage_backend.volumes.last().mountPoints = {"/media/b"};
+  view.storage_backend.publish();
+  ASSERT_TRUE(QTest::qWaitFor([&] { return view.deviceRow("b") != nullptr; }));
+  EXPECT_EQ(evaluateIn(view.part("b", "deviceRemoveButton"), "Accessible.name"),
+            SidebarDevicesModel::tr("Unmount partition"));
+  EXPECT_TRUE(navigator->moveDown());
+  EXPECT_TRUE(navigator->moveDown());
+  ASSERT_TRUE(view.press(Qt::Key_X, "x"));
+  EXPECT_EQ(files_test::removalCall(view.storage_backend).operation, StorageOperation::Unmount);
+  ASSERT_EQ(navigator->index(), 0);
+  ASSERT_EQ(navigator->section(), SidebarNavigator::Devices);
+  QKeyEvent repeat(QEvent::KeyPress, Qt::Key_X, Qt::NoModifier, "x", true);
+  QCoreApplication::sendEvent(view.sidebar, &repeat);
+  QCoreApplication::processEvents();
+  EXPECT_EQ(view.storage_backend.calls.size(), 1);
+  ASSERT_TRUE(view.press(Qt::Key_X, "x"));
+  ASSERT_TRUE(QTest::qWaitFor([&] { return view.storage_backend.calls.size() == 2; }));
+  EXPECT_EQ(view.storage_backend.calls.last().operation, StorageOperation::PowerOff);
+}
+
+TEST(PlacesWindow, DriveEjectClickIsIndependentOfExpansion) {
+  DevicesWindow view;
+  ASSERT_TRUE(
+      view.startWith({files_test::storageDrive()}, {files_test::storageVolume("a"), files_test::storageVolume("b")}));
+  const auto click = [&](QQuickItem* item) {
+    const auto point = item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
+    QTest::mouseClick(view.window, Qt::LeftButton, Qt::NoModifier, point);
+  };
+  auto* forward = view.find("historyForwardButton")->findChild<QQuickItem*>("hnIconButtonIcon");
+  ASSERT_NE(forward, nullptr);
+  auto* chevron = view.part("drive", "driveChevron");
+  ASSERT_NE(chevron, nullptr);
+  EXPECT_EQ(chevron->property("name"), forward->property("name"));
+  EXPECT_EQ(chevron->property("size"), forward->property("size"));
+  EXPECT_EQ(chevron->rotation(), 0);
+  auto* body = view.part("drive", "deviceRowBody");
+  ASSERT_NE(body, nullptr);
+  click(body);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return view.deviceRow("b") != nullptr; }));
+  EXPECT_EQ(view.part("drive", "driveChevron")->rotation(), 90);
+  auto* button = view.part("drive", "deviceRemoveButton");
+  ASSERT_NE(button, nullptr);
+  EXPECT_EQ(evaluateIn(button, "Accessible.name"), SidebarDevicesModel::tr("Safely remove drive"));
+  click(button);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !view.storage_backend.calls.isEmpty(); }));
+  EXPECT_EQ(view.storage_backend.calls.first().operation, StorageOperation::PowerOff);
+  EXPECT_EQ(view.controller.sidebarDevices()->rowCount(), 3);
 }

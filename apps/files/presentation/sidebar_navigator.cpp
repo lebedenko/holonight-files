@@ -1,13 +1,13 @@
 #include "sidebar_navigator.h"
 
 #include "places_model.h"
+#include "sidebar_devices_model.h"
 
 #include <QFile>
 
-#include <HolonightFileBrowser/storage/devices_model.h>
 #include <algorithm>
 
-SidebarNavigator::SidebarNavigator(PlacesModel* places, DevicesModel* devices, QObject* parent)
+SidebarNavigator::SidebarNavigator(PlacesModel* places, SidebarDevicesModel* devices, QObject* parent)
     : QObject(parent), places_(places), devices_(devices) {
   for (auto* model : {static_cast<QAbstractItemModel*>(places), static_cast<QAbstractItemModel*>(devices)}) {
     connect(model, &QAbstractItemModel::rowsRemoved, this, &SidebarNavigator::clamp);
@@ -16,6 +16,11 @@ SidebarNavigator::SidebarNavigator(PlacesModel* places, DevicesModel* devices, Q
     connect(model, &QAbstractItemModel::layoutChanged, this, &SidebarNavigator::clamp);
     connect(model, &QAbstractItemModel::rowsMoved, this, &SidebarNavigator::clamp);
   }
+  connect(devices, &QAbstractItemModel::modelAboutToBeReset, this, [this] {
+    if (section() == Devices) {
+      previous_drive_ = devices_->index(index()).data(DevicesModel::DriveId).toString();
+    }
+  });
   clamp();
 }
 int SidebarNavigator::placesCount() const { return places_ ? places_->rowCount() : 0; }
@@ -66,7 +71,13 @@ void SidebarNavigator::clamp() {
   for (int row = 0; row < devicesCount(); ++row) {
     ids.append("device:" + devices_->index(row).data(DevicesModel::TargetId).toString().toUtf8());
   }
+  const auto header = previous_drive_.isEmpty() ? -1 : devices_->findRow(previous_drive_);
+  const bool recover = header >= 0 && !ids.contains(cursor_.identity());
+  previous_drive_.clear();
   cursor_.reconcile(std::move(ids));
+  if (recover) {
+    cursor_.setIndex(placesCount() + header);
+  }
   emit cursorChanged();
 }
 void SidebarNavigator::assign(int section, int index) {
@@ -91,7 +102,4 @@ void SidebarNavigator::navigate(int command, int count, qreal viewportHeight, co
 
 bool SidebarNavigator::startsBookmarks(int row) const {
   return places_ && places_->index(row).data(PlacesModel::StartsBookmarksRole).toBool();
-}
-bool SidebarNavigator::startsDeviceGroup(int row) const {
-  return devices_ && devices_->index(row).data(DevicesModel::GroupStart).toBool();
 }

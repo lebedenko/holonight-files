@@ -10,6 +10,7 @@
 #include "places_model.h"
 #include "preview_selection.h"
 #include "session_lifecycle.h"
+#include "sidebar_devices_model.h"
 #include "sidebar_navigator.h"
 #include "state/last_location_tracker.h"
 #include "state/state_store.h"
@@ -43,7 +44,7 @@ class DirectoryController : public QObject {
   Q_PROPERTY(FilesDirectoryProxyModel* listing READ listing CONSTANT)
   Q_PROPERTY(PlacesModel* places READ places CONSTANT)
   Q_PROPERTY(PathFinderModel* finder READ finder CONSTANT)
-  Q_PROPERTY(DevicesModel* devices READ devices CONSTANT)
+  Q_PROPERTY(SidebarDevicesModel* sidebarDevices READ sidebarDevices CONSTANT)
   Q_PROPERTY(uint driveIconRevision READ driveIconRevision NOTIFY driveIconsChanged)
   Q_PROPERTY(SidebarNavigator* sidebarNavigator READ sidebarNavigator CONSTANT)
   // Sidebar rows may be activated or removed: Normal mode, no task prompt, no Quick Look
@@ -80,6 +81,7 @@ class DirectoryController : public QObject {
   FilesDirectoryProxyModel* listing() { return &navigation_.listing(); }
   PlacesModel* places() { return &places_; }
   PathFinderModel* finder() { return &finder_; }
+  SidebarDevicesModel* sidebarDevices() { return &sidebar_devices_; }
   DevicesModel* devices() { return devices_; }
   [[nodiscard]] uint driveIconRevision() const { return drive_icon_revision_; }
   Q_INVOKABLE QString driveIconName(const QString& driveId) const;
@@ -215,7 +217,8 @@ class DirectoryController : public QObject {
   HoloNight::System::StorageController* storage_;
   uint drive_icon_revision_ = 0;
   DevicesModel* devices_;
-  SidebarNavigator navigator_{&places_, devices_};  // After both models it walks.
+  SidebarDevicesModel sidebar_devices_{*devices_, *storage_};
+  SidebarNavigator navigator_{&places_, &sidebar_devices_};  // After both models it walks.
   PreviewService preview_;
   VimModeController vim_;
   TaskManager tasks_;

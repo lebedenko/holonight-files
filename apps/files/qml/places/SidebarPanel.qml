@@ -33,8 +33,7 @@ Flickable {
             devices.activateRow(root.navigator.index);
     }
 
-    // Scrolls just far enough to show the cursor row, whose height varies with capacity and group
-    // labels (REQ-F-053).
+    // Scroll just far enough to show the cursor row (REQ-F-053).
     function reveal(section: int, index: int): void {
         const tops = root.targetTops();
         const flat = section === SidebarNavigator.Places ? index : places.list.count + index;
@@ -68,16 +67,15 @@ Flickable {
         title: "M"
         sizeRole: HnControlSize.Xs
     }
-    HnLabel {
-        id: nameMetrics
-        visible: false
-        rawText: "M"
+    function revealDeviceCursor(): void {
+        if (root.activeFocus && root.navigator.section === SidebarNavigator.Devices)
+            root.reveal(root.navigator.section, root.navigator.index);
     }
-    HnLabel {
-        id: captionMetrics
-        visible: false
-        rawText: "M"
-        role: HnTypographyRole.Caption
+    Connections {
+        target: root.controller.sidebarDevices
+        function onModelReset(): void {
+            Qt.callLater(root.revealDeviceCursor);
+        }
     }
     function targetTops(): list<real> {
         let tops = [];
@@ -88,10 +86,11 @@ Flickable {
             top += placeMetrics.implicitHeight + (root.navigator.startsBookmarks(i) ? gap : 0);
         }
         top = devices.y + devices.list.y;
-        const bodyHeight = Math.max(nameMetrics.implicitHeight + captionMetrics.implicitHeight + 4 + gap, HnMetrics.controlHeight(HnControlSize.Compact)) + gap;
+        // The device list is content-sized. Use its actual variable-height delegates.
         for (let i = 0; i < devices.list.count; ++i) {
+            const item = devices.list.itemAtIndex(i);
             tops.push(top);
-            top += bodyHeight + (root.navigator.startsDeviceGroup(i) ? captionMetrics.implicitHeight + gap : 0) + gap;
+            top += (item ? item.height : HnMetrics.controlHeight(HnControlSize.Compact)) + gap;
         }
         return tops;
     }
@@ -112,7 +111,7 @@ Flickable {
             root.activateCursor();
             event.accepted = true;
         } else if (event.modifiers === Qt.NoModifier && event.text === "x") {
-            if (root.navigator.section === SidebarNavigator.Devices)
+            if (!event.isAutoRepeat && root.navigator.section === SidebarNavigator.Devices)
                 devices.removeRow(root.navigator.index);
             event.accepted = true;
         }

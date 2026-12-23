@@ -436,20 +436,30 @@ Busy devices and authorization failures are reported without forced unmounts or 
 
 The Devices section sits below Places, after a separator, and lists mounted fixed data volumes first,
 then removable media and empty optical drives. Empty card-reader slots and unmounted internal partitions are not shown.
-Each row shows a device icon, the name, and — once measured off the GUI thread — a used-space bar and
+Each volume row shows a device icon, the name, and — once measured off the GUI thread — a used-space bar and
 `345 GB free of 1 TB`, refreshed on mount changes, after file operations and every 30 s. Until then, or
-while unmounted, the row shows its state instead; all rows are equally tall. The bar turns
-violet from 90% used and to the warning colour from 95%. A drive with several visible volumes labels them
-with its name.
+while unmounted, the row shows its state instead; all volume rows are equally tall. The bar turns
+violet from 90% used and to the warning colour from 95%. A drive with several visible volumes has a header.
+Click the drive name or chevron, or press Enter or Space on the header, to show or hide its partitions.
+The group opens on the first mount and closes after the last unmount. Files remembers your choice
+between those changes until the drive disconnects.
 
 Device icons follow the active icon theme and update when the theme or drive metadata changes.
 Files uses media type and rotation rate to distinguish cards, optical drives, thumb drives, SSDs and
 hard disks. A USB connection alone does not identify a thumb drive. If no suitable themed icon
 renders, Files uses its bundled drive icon.
 
-Activating a row mounts it if needed, then opens it; there is no separate Mount action, and later
-navigation cancels that activation. A mounted row has at most one removal action, the eject button or `x`
-on the focused row (an unmounted row has none; an empty optical drive keeps its tray eject):
+Activating a volume mounts it if needed, then opens it. Later navigation cancels that activation.
+Click the eject button or press `x` once on the focused row. Holding `x` does not repeat removal.
+
+- **Unmount partition** affects only that mounted partition, even when it is the last one.
+  Unmounted partitions have no removal button.
+- **Safely remove drive** on an external drive header unmounts all affected volumes, including
+  hidden volumes, then powers off the drive or uses hardware eject when appropriate. The button
+  works while collapsed and when nothing is mounted. Internal drives have no header removal action.
+  If an unmount fails, Files stops and leaves the drive powered on.
+
+Drives with one visible volume keep the following actions. Unmounted volumes have no button.
 
 | Device class | How it is recognised | Removal action |
 |---|---|---|

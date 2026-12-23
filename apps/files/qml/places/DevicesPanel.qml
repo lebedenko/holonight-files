@@ -1,11 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import Holonight.Core
 import Holonight.Controls
 
-// Content-sized Devices section of SidebarPanel. Each row offers at most one removal control, whose
-// verb the model has already chosen (device-actions REQ-F-008..010); activation mounts (REQ-F-012).
+// The presentation model chooses one removal action per row and owns drive expansion.
 Item {
     id: root
     required property DirectoryController controller
@@ -15,7 +15,7 @@ Item {
     readonly property bool activationEnabled: root.controller.sidebarActivationEnabled
     readonly property SidebarNavigator navigator: root.controller.sidebarNavigator
     // Operation errors go to the window status bar, not here (REQ-F-029).
-    readonly property bool hasContent: root.controller.devices.count > 0
+    readonly property bool hasContent: deviceList.count > 0
     readonly property alias list: deviceList
 
     implicitHeight: deviceList.y + deviceList.height + root.inset
@@ -28,12 +28,12 @@ Item {
     function activateRow(index: int): void {
         const row = deviceList.itemAtIndex(index) as DeviceRow;
         if (row && root.activationEnabled)
-            root.controller.devices.activate(row.targetId);
+            root.controller.sidebarDevices.activate(row.targetId);
     }
     function removeRow(index: int): void {
         const row = deviceList.itemAtIndex(index) as DeviceRow;
         if (row && root.activationEnabled)
-            root.controller.devices.remove(row.targetId);
+            root.controller.sidebarDevices.remove(row.targetId);
     }
 
     HnLabel {
@@ -55,7 +55,7 @@ Item {
         interactive: false
         keyNavigationEnabled: false
         currentIndex: root.navigator.section === SidebarNavigator.Devices ? root.navigator.index : -1
-        model: root.controller.devices
+        model: root.controller.sidebarDevices
         spacing: HnMetrics.internalSpacing(HnControlSize.Compact)
         delegate: DeviceRow {}
     }
@@ -69,8 +69,8 @@ Item {
         required property string driveId
         required property int removalVerb
         required property string removalLabel
-        required property string groupLabel
-        required property bool groupStart
+        required property bool driveHeader
+        required property bool expanded
         required property bool busy
         required property bool canActivate
         required property bool capacityValid
@@ -80,30 +80,19 @@ Item {
         readonly property real padding: HnMetrics.horizontalPadding(HnControlSize.Compact)
 
         width: deviceList.width
-        implicitHeight: body.y + body.height
-
-        // Drive name above a drive's first row when it contributes several (REQ-F-018); absent,
-        // and taking no space, otherwise (REQ-F-019).
-        HnLabel {
-            id: groupHeader
-            objectName: "deviceGroupLabel"
-            x: row.padding
-            visible: row.groupStart
-            height: visible ? implicitHeight : 0
-            rawText: row.groupLabel
-            role: HnTypographyRole.Caption
-            color: HoloniightPalette.textMuted
-        }
+        implicitHeight: body.height
 
         Item {
             id: body
             objectName: "deviceRowBody"
-            y: groupHeader.height > 0 ? groupHeader.height + deviceList.spacing : 0
             width: row.width
             height: Math.max(columns.implicitHeight, HnMetrics.controlHeight(HnControlSize.Compact)) + HnMetrics.internalSpacing(HnControlSize.Compact)
             Accessible.role: Accessible.Button
             Accessible.name: row.name
-            Accessible.description: row.capacityValid ? row.capacityText : row.stateText
+            Accessible.description: row.driveHeader ? "" : row.capacityValid ? row.capacityText : row.stateText
+            Accessible.expandable: row.driveHeader
+            Accessible.expanded: row.expanded
+            Accessible.onPressAction: root.activateRow(row.index)
 
             Rectangle {
                 anchors.fill: parent
@@ -121,7 +110,7 @@ Item {
                 enabled: row.canActivate && root.activationEnabled
                 onClicked: {
                     root.navigator.setCursor(SidebarNavigator.Devices, row.index);
-                    root.controller.devices.activate(row.targetId);
+                    root.controller.sidebarDevices.activate(row.targetId);
                 }
             }
 
@@ -136,18 +125,27 @@ Item {
                 anchors.rightMargin: HnMetrics.internalSpacing(HnControlSize.Compact)
                 spacing: HnMetrics.internalSpacing(HnControlSize.Normal)
 
-                // Column 1: the device icon, centred on the whole row (REQ-F-035..037).
+                // Keep drive names aligned with volume names. Render the detailed device
+                // artwork at the theme's 24-unit size and match the compact header arrows.
                 Item {
                     objectName: "deviceIcon"
                     Layout.alignment: Qt.AlignVCenter
-                    implicitWidth: HnMetrics.iconSize(HnControlSize.Compact)
+                    implicitWidth: HnMetrics.iconSize(HnControlSize.Hero)
                     implicitHeight: implicitWidth
+                    HnIcon {
+                        objectName: "driveChevron"
+                        anchors.centerIn: parent
+                        visible: row.driveHeader
+                        size: HnMetrics.iconSize(HnControlSize.Compact)
+                        name: visible ? "go-next" : ""
+                        rotation: row.expanded ? 90 : 0
+                    }
                     HnIcon {
                         id: themeIcon
                         objectName: "deviceThemeIcon"
                         anchors.centerIn: parent
                         size: parent.implicitWidth
-                        name: root.iconForDrive(row.driveId, root.controller.driveIconRevision, HolonightTheme.iconTheme, HolonightTheme.fallbackIconTheme)
+                        name: row.driveHeader ? "" : root.iconForDrive(row.driveId, root.controller.driveIconRevision, HolonightTheme.iconTheme, HolonightTheme.fallbackIconTheme)
                         visible: name.length > 0 && !hasError
                     }
                     HnIcon {
@@ -155,7 +153,7 @@ Item {
                         anchors.centerIn: parent
                         size: parent.implicitWidth
                         source: visible ? "qrc:/qt/qml/HolonightFiles/icons/drive-fallback.svg" : ""
-                        visible: !themeIcon.visible
+                        visible: !row.driveHeader && !themeIcon.visible
                     }
                 }
 
@@ -176,12 +174,14 @@ Item {
                     // (REQ-F-043); without figures the caption shows the row's state instead.
                     CapacityBar {
                         objectName: "capacityBar"
+                        visible: !row.driveHeader
                         Layout.fillWidth: true
                         opacity: row.capacityValid ? 1 : 0
                         fraction: row.capacityFraction
                     }
                     HnLabel {
                         objectName: "capacityText"
+                        visible: !row.driveHeader
                         Layout.fillWidth: true
                         rawText: row.capacityValid ? row.capacityText : row.stateText
                         elide: Text.ElideRight
@@ -201,9 +201,11 @@ Item {
                     focusPolicy: Qt.NoFocus
                     icon.source: "qrc:/qt/qml/HolonightFiles/icons/eject-fallback.svg"
                     Accessible.name: row.removalLabel
+                    Controls.ToolTip.text: row.removalLabel
+                    Controls.ToolTip.visible: hovered && enabled
                     onClicked: {
                         root.navigator.setCursor(SidebarNavigator.Devices, row.index);
-                        root.controller.devices.remove(row.targetId);
+                        root.controller.sidebarDevices.remove(row.targetId);
                     }
                 }
             }

@@ -831,3 +831,143 @@ TEST(FilesStorage, UnmountedVolumesOfferNoRemoval) {
   EXPECT_TRUE(devices.backend.calls.isEmpty());
   EXPECT_TRUE(devices.model.errorMessage().isEmpty());
 }
+
+namespace {
+struct GroupedStorage : testing::Test {
+  FakeStorage backend;
+  StorageController storage{&backend};
+  DirectoryController controller{&storage, nullptr, std::make_shared<FakeCapacityProbe>()};
+  SidebarDevicesModel& rows = *controller.sidebarDevices();
+  void SetUp() override {
+    backend.drives = {device()};
+    backend.volumes = {volume("a"), volume("b")};
+    backend.publish();
+  }
+  void mountBoth() {
+    backend.volumes[0].mountPoints = {"/media/a"};
+    backend.volumes[1].mountPoints = {"/media/b"};
+    backend.publish();
+  }
+  int verb(const QString& target) const {
+    return rows.index(rows.findRow(target)).data(DevicesModel::RemovalVerb).toInt();
+  }
+};
+}  // namespace
+
+TEST_F(GroupedStorage, ExpansionFollowsMountBoundariesAndReconnect) {
+  ASSERT_EQ(rows.rowCount(), 1);
+  EXPECT_EQ(verb("drive"), DevicesModel::PowerOff);
+  rows.activate("drive");
+  backend.drives.first().model = "Updated";
+  backend.publish();
+  EXPECT_EQ(rows.rowCount(), 3);
+  EXPECT_EQ(verb("a"), DevicesModel::NoVerb);
+  rows.activate("drive");
+  backend.volumes.first().mountPoints = {"/media/a"};
+  backend.publish();
+  EXPECT_EQ(rows.rowCount(), 3);
+  rows.activate("drive");
+  mountBoth();
+  EXPECT_EQ(rows.rowCount(), 1);
+  rows.activate("drive");
+  backend.volumes.first().mountPoints.clear();
+  backend.publish();
+  EXPECT_EQ(rows.rowCount(), 3);
+  backend.volumes.last().mountPoints.clear();
+  backend.publish();
+  EXPECT_EQ(rows.rowCount(), 1);
+  rows.activate("drive");
+  emit backend.snapshotChanged({}, {}, true);
+  QCoreApplication::processEvents();
+  EXPECT_EQ(rows.rowCount(), 0);
+  rows.remove("drive");
+  backend.publish();
+  EXPECT_EQ(rows.rowCount(), 1);
+  EXPECT_TRUE(backend.calls.isEmpty());
+}
+
+TEST_F(GroupedStorage, PartitionOnlyUnmountsEvenWhenLast) {
+  mountBoth();
+  for (const auto* target : {"a", "b"}) {
+    ASSERT_EQ(verb(target), DevicesModel::Unmount);
+    rows.remove(target);
+    rows.remove("drive");
+    const auto call = files_test::removalCall(backend);
+    EXPECT_EQ(call.operation, StorageOperation::Unmount);
+    EXPECT_EQ(call.targetId, target);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !storage.busy(target); }));
+  }
+  EXPECT_EQ(backend.calls.size(), 2);
+  EXPECT_EQ(rows.rowCount(), 1);
+}
+
+TEST_F(GroupedStorage, CollapsedDriveUnmountsHiddenAndVisibleBeforePowerOff) {
+  auto hidden = volume("hidden");
+  hidden.hintIgnore = true;
+  hidden.mountPoints = {"/media/hidden"};
+  backend.volumes.append(hidden);
+  mountBoth();
+  ASSERT_EQ(rows.rowCount(), 3);
+  rows.activate("drive");
+  rows.remove("drive");
+  rows.remove("drive");
+  const auto call = files_test::removalCall(backend);
+  ASSERT_EQ(backend.calls.size(), 4);
+  QSet<QString> unmounted;
+  for (int i = 0; i < 3; ++i) {
+    EXPECT_EQ(backend.calls[i].operation, StorageOperation::Unmount);
+    unmounted.insert(backend.calls[i].targetId);
+  }
+  EXPECT_EQ(unmounted, (QSet<QString>{"a", "b", "hidden"}));
+  EXPECT_EQ(call.operation, StorageOperation::PowerOff);
+  EXPECT_EQ(call.targetId, "drive");
+}
+
+TEST_F(GroupedStorage, FailedUnmountStopsDriveRemovalAndReportsStatus) {
+  mountBoth();
+  rows.remove("drive");
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !backend.calls.isEmpty(); }));
+  auto step = backend.calls.first();
+  ASSERT_EQ(step.operation, StorageOperation::Unmount);
+  EXPECT_FALSE(rows.index(1).data(DevicesModel::CanActivate).toBool());
+  step.errorName = "org.freedesktop.UDisks2.Error.Failed";
+  step.errorMessage = "busy partition";
+  emit backend.operationFinished(step);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return controller.statusMessage().contains("busy partition"); }));
+  EXPECT_EQ(backend.calls.size(), 1);
+}
+
+TEST_F(GroupedStorage, ChangedScopeBeforeDispatchCannotUnmount) {
+  mountBoth();
+  backend.volumes.append(volume("new"));
+  emit backend.snapshotChanged(backend.drives, backend.volumes, true);
+  rows.remove("drive");
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !controller.statusMessage().isEmpty(); }));
+  EXPECT_TRUE(backend.calls.isEmpty());
+}
+
+TEST_F(GroupedStorage, HeaderRespectsDriveCapabilitiesAndSiblingScope) {
+  mountBoth();
+  backend.drives.first().connectionBus.clear();
+  backend.publish();
+  EXPECT_EQ(verb("drive"), DevicesModel::NoVerb);
+  backend.drives.first().connectionBus = "usb";
+  backend.drives.first().siblingId = "reader";
+  auto sibling = device("slot");
+  sibling.siblingId = "reader";
+  backend.drives.append(sibling);
+  backend.publish();
+  EXPECT_EQ(verb("drive"), DevicesModel::NoVerb);
+  backend.drives.first().canPowerOff = false;
+  backend.publish();
+  EXPECT_EQ(verb("drive"), DevicesModel::NoVerb);
+  backend.drives.first().canEject = true;
+  backend.volumes.first().mountPoints.clear();
+  backend.volumes.last().mountPoints.clear();
+  backend.publish();
+  ASSERT_EQ(verb("drive"), DevicesModel::Eject);
+  rows.remove("drive");
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !backend.calls.isEmpty(); }));
+  EXPECT_EQ(backend.calls.first().operation, StorageOperation::Eject);
+  EXPECT_EQ(backend.calls.first().targetId, "drive");
+}

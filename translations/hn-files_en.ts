@@ -428,6 +428,17 @@
     </message>
 </context>
 <context>
+    <name>SidebarDevicesModel</name>
+    <message>
+        <source>Safely remove drive</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unmount partition</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>SidebarPanel</name>
     <message>
         <source>Sidebar</source>

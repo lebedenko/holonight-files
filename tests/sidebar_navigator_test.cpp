@@ -3,6 +3,7 @@
 #include "directory_fixtures.h"
 #include "places_model.h"
 #include "settings_fixtures.h"
+#include "sidebar_devices_model.h"
 #include "storage_fixtures.h"
 
 #include <QSignalSpy>
@@ -21,7 +22,8 @@ struct Sidebar {
   files_test::FakeStorage backend;
   HoloNight::System::StorageController controller{&backend};
   std::unique_ptr<PlacesModel> places;
-  DevicesModel devices{&controller, nullptr, std::make_shared<files_test::FakeCapacityProbe>()};
+  DevicesModel source{&controller, nullptr, std::make_shared<files_test::FakeCapacityProbe>()};
+  SidebarDevicesModel devices{source, controller};
   std::unique_ptr<SidebarNavigator> navigator;
   explicit Sidebar(int deviceRows) {
     files_test::writeFile(config, "user-dirs.dirs",
@@ -35,10 +37,12 @@ struct Sidebar {
     navigator = std::make_unique<SidebarNavigator>(places.get(), &devices);
   }
   void setDevices(int rows) {
-    backend.drives = {files_test::storageDrive("stick")};
+    backend.drives.clear();
     backend.volumes.clear();
     for (int row = 0; row < rows; ++row) {
-      backend.volumes.append(files_test::storageVolume(QStringLiteral("v%1").arg(row), "stick"));
+      const auto drive = QStringLiteral("stick%1").arg(row);
+      backend.drives.append(files_test::storageDrive(drive));
+      backend.volumes.append(files_test::storageVolume(QStringLiteral("v%1").arg(row), drive));
     }
     backend.publish();
   }

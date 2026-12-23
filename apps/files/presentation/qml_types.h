@@ -63,6 +63,13 @@ struct PreviewServiceRegistration {
   QML_UNCREATABLE("Created by the application")
 };
 
+struct SidebarDevicesModelRegistration {
+  Q_GADGET
+  QML_FOREIGN(SidebarDevicesModel)
+  QML_NAMED_ELEMENT(SidebarDevicesModel)
+  QML_UNCREATABLE("Created by the application")
+};
+
 struct DevicesModelRegistration {
   Q_GADGET
   QML_FOREIGN(DevicesModel)
