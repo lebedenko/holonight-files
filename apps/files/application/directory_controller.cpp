@@ -1,5 +1,6 @@
 #include "directory_controller.h"
 
+#include "drive_icon.h"
 #include "file_transfer.h"
 #include "native_operation_path.h"
 
@@ -36,6 +37,10 @@ Holonight::NavigationCommand navigationMotion(const FileCommand& command) {
 }
 }  // namespace
 
+QString DirectoryController::driveIconName(const QString& driveId) const {
+  return resolveDriveIcon(storage_->drives()->find(driveId));
+}
+
 DirectoryController::DirectoryController(QObject* parent) : DirectoryController(nullptr, parent) {}
 DirectoryController::DirectoryController(HolonightFileBrowser::ImageRuntimeOptions runtime, QObject* parent)
     : DirectoryController(nullptr, parent, {}, std::move(runtime)) {}
@@ -46,8 +51,21 @@ DirectoryController::DirectoryController(HoloNight::System::StorageController* s
                                          std::shared_ptr<const CapacityProbe> capacity,
                                          HolonightFileBrowser::ImageRuntimeOptions runtime)
     : QObject(parent),
-      devices_(storage != nullptr ? new DevicesModel(storage, this, std::move(capacity)) : new DevicesModel(this)),
+      storage_(storage != nullptr ? storage : new HoloNight::System::StorageController(this)),
+      devices_(new DevicesModel(storage_, this, std::move(capacity))),
       preview_({.directory = std::move(runtime.directory), .enableAvifAndHeif = true}) {
+  if (storage == nullptr) {
+    storage_->setParent(devices_);
+  }
+  auto* drives = storage_->drives();
+  const auto refreshIcons = [this] {
+    ++drive_icon_revision_;
+    emit driveIconsChanged();
+  };
+  connect(drives, &QAbstractItemModel::dataChanged, this, refreshIcons);
+  connect(drives, &QAbstractItemModel::modelReset, this, refreshIcons);
+  connect(drives, &QAbstractItemModel::rowsInserted, this, refreshIcons);
+  connect(drives, &QAbstractItemModel::rowsRemoved, this, refreshIcons);
   connect(&input_preferences_, &Holonight::InputPreferences::profileChanged, this,
           &DirectoryController::resetNavigationInput);
   connect(devices_, &DevicesModel::openRequested, this, [this](const QString& path) { open(path); });

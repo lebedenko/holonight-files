@@ -20,6 +20,11 @@ Item {
 
     implicitHeight: deviceList.y + deviceList.height + root.inset
 
+    // Explicit arguments keep the metadata and theme dependencies in compiled bindings.
+    function iconForDrive(driveId: string, revision: int, theme: string, fallback: string): string {
+        return root.controller.driveIconName(driveId);
+    }
+
     function activateRow(index: int): void {
         const row = deviceList.itemAtIndex(index) as DeviceRow;
         if (row && root.activationEnabled)
@@ -61,7 +66,7 @@ Item {
         required property string targetId
         required property string name
         required property string stateText
-        required property string iconName
+        required property string driveId
         required property int removalVerb
         required property string removalLabel
         required property string groupLabel
@@ -142,15 +147,15 @@ Item {
                         objectName: "deviceThemeIcon"
                         anchors.centerIn: parent
                         size: parent.implicitWidth
-                        source: "image://icon/" + row.iconName + "?revision=" + HnAppearance.revision + "&logicalSize=" + themeIcon.size
-                        visible: !hasError
+                        name: root.iconForDrive(row.driveId, root.controller.driveIconRevision, HolonightTheme.iconTheme, HolonightTheme.fallbackIconTheme)
+                        visible: name.length > 0 && !hasError
                     }
                     HnIcon {
                         objectName: "deviceFallbackIcon"
                         anchors.centerIn: parent
                         size: parent.implicitWidth
-                        source: themeIcon.hasError ? "qrc:/qt/qml/HolonightFiles/icons/drive-fallback.svg" : ""
-                        visible: themeIcon.hasError
+                        source: visible ? "qrc:/qt/qml/HolonightFiles/icons/drive-fallback.svg" : ""
+                        visible: !themeIcon.visible
                     }
                 }
 

@@ -44,6 +44,7 @@ class DirectoryController : public QObject {
   Q_PROPERTY(PlacesModel* places READ places CONSTANT)
   Q_PROPERTY(PathFinderModel* finder READ finder CONSTANT)
   Q_PROPERTY(DevicesModel* devices READ devices CONSTANT)
+  Q_PROPERTY(uint driveIconRevision READ driveIconRevision NOTIFY driveIconsChanged)
   Q_PROPERTY(SidebarNavigator* sidebarNavigator READ sidebarNavigator CONSTANT)
   // Sidebar rows may be activated or removed: Normal mode, no task prompt, no Quick Look
   // (device-actions REQ-F-023). One definition for Places, Devices and the sidebar's keys.
@@ -80,6 +81,8 @@ class DirectoryController : public QObject {
   PlacesModel* places() { return &places_; }
   PathFinderModel* finder() { return &finder_; }
   DevicesModel* devices() { return devices_; }
+  [[nodiscard]] uint driveIconRevision() const { return drive_icon_revision_; }
+  Q_INVOKABLE QString driveIconName(const QString& driveId) const;
   SidebarNavigator* sidebarNavigator() { return &navigator_; }
   [[nodiscard]] bool sidebarActivationEnabled() const;
   PreviewService* preview() { return &preview_; }
@@ -153,6 +156,7 @@ class DirectoryController : public QObject {
   void openRestoreCandidate(const QString& path);
 
  signals:
+  void driveIconsChanged();
   void iconViewChanged();
   void locationChanged();
   void historyChanged();
@@ -208,6 +212,8 @@ class DirectoryController : public QObject {
 
   PlacesModel places_;
   PathFinderModel finder_;
+  HoloNight::System::StorageController* storage_;
+  uint drive_icon_revision_ = 0;
   DevicesModel* devices_;
   SidebarNavigator navigator_{&places_, devices_};  // After both models it walks.
   PreviewService preview_;

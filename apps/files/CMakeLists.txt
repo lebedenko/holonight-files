@@ -3,6 +3,8 @@ add_library(files-private STATIC
   browsing/directory_proxy_model.h
   browsing/path_index_store.cpp
   browsing/path_index_store.h
+  presentation/drive_icon.cpp
+  presentation/drive_icon.h
   presentation/sidebar_navigator.cpp
   presentation/sidebar_navigator.h
   application/directory_controller.cpp

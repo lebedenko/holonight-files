@@ -1,6 +1,7 @@
 #include "directory_controller.h"
 #include "directory_fixtures.h"
 #include "engine_setup.h"
+#include "icon_theme_fixtures.h"
 #include "native_operation_path.h"
 #include "storage_fixtures.h"
 #include "trash_service.h"
@@ -615,12 +616,55 @@ TEST(PlacesWindow, ExternalAndOpticalRowsShowOneSharedEjectControl) {
             evaluateIn(view.part("disc", "deviceRemoveButton"), "Accessible.name").toString());
 }
 
+TEST(PlacesWindow, DeviceIconsTrackMetadataAndTheme) {
+  QTemporaryDir root;
+  ASSERT_TRUE(files_test::writeIconTheme(root, "devices", {"drive-ssd", "drive-harddisk", "drive-optical"}));
+  ASSERT_TRUE(files_test::writeIconTheme(root, "alternate", {"media-optical"}));
+  ASSERT_TRUE(files_test::writeIconTheme(root, "minimal", {"drive-removable-media"}));
+  const auto restore = files_test::scopedIconTheme({root.path()}, "devices");
+  DevicesWindow view;
+  auto disk = files_test::storageDrive("disk");
+  disk.rotationRate = 0;
+  ASSERT_TRUE(view.startWith({disk, opticalDrive("dvd", true)},
+                             {files_test::storageVolume("usb", "disk"), files_test::storageVolume("disc", "dvd")}));
+  const auto renders = [&](const QString& target, const QString& name) {
+    return QTest::qWaitFor([&] {
+      auto* icon = view.part(target, "deviceThemeIcon");
+      if (icon == nullptr || !icon->isVisible() || icon->property("name").toString() != name) {
+        return false;
+      }
+      const auto images = icon->findChildren<QQuickItem*>();
+      return !images.isEmpty() && images.first()->property("status").toInt() == 1 &&
+             images.first()->property("source").toUrl().path() == "/" + name;
+    });
+  };
+  ASSERT_TRUE(renders("usb", "drive-ssd"));
+  ASSERT_TRUE(renders("disc", "drive-optical"));
+  const auto revision = view.controller.driveIconRevision();
+  view.storage_backend.drives.first().rotationRate = 5400;
+  view.storage_backend.publish();
+  ASSERT_NE(view.controller.driveIconRevision(), revision);
+  ASSERT_EQ(view.controller.driveIconName("disk"), "drive-harddisk");
+  ASSERT_TRUE(renders("usb", "drive-harddisk"));
+
+  auto* theme = view.engine.singletonInstance<QObject*>("Holonight.Core", "HolonightTheme");
+  ASSERT_NE(theme, nullptr);
+  QIcon::setFallbackThemeName("alternate");
+  QIcon::setThemeName("minimal");
+  ASSERT_TRUE(QMetaObject::invokeMethod(theme, "themeChanged"));
+  ASSERT_TRUE(renders("disc", "media-optical"));
+  QIcon::setFallbackThemeName("minimal");
+  ASSERT_TRUE(QMetaObject::invokeMethod(theme, "themeChanged"));
+  EXPECT_TRUE(renders("disc", "drive-removable-media"));
+}
+
 TEST(PlacesWindow, DeviceRowsFallBackToABundledIcon) {
+  QTemporaryDir root;
+  ASSERT_TRUE(files_test::writeTinyTheme(root));
+  const auto restore = files_test::scopedIconTheme({root.path()}, "tiny-test-theme");
   DevicesWindow view;
   ASSERT_TRUE(view.startWith({files_test::storageDrive("stick")}, {files_test::storageVolume("usb", "stick")}));
-  auto* row = view.deviceRow("usb");
-  ASSERT_NE(row, nullptr);
-  row->setProperty("iconName", "devices-deliberately-unavailable-icon");
+  ASSERT_TRUE(view.controller.driveIconName("stick").isEmpty());
   auto* fallback = view.part("usb", "deviceFallbackIcon");
   ASSERT_NE(fallback, nullptr);
   ASSERT_TRUE(QTest::qWaitFor([&] {

@@ -442,6 +442,11 @@ while unmounted, the row shows its state instead; all rows are equally tall. The
 violet from 90% used and to the warning colour from 95%. A drive with several visible volumes labels them
 with its name.
 
+Device icons follow the active icon theme and update when the theme or drive metadata changes.
+Files uses media type and rotation rate to distinguish cards, optical drives, thumb drives, SSDs and
+hard disks. A USB connection alone does not identify a thumb drive. If no suitable themed icon
+renders, Files uses its bundled drive icon.
+
 Activating a row mounts it if needed, then opens it; there is no separate Mount action, and later
 navigation cancels that activation. A mounted row has at most one removal action, the eject button or `x`
 on the focused row (an unmounted row has none; an empty optical drive keeps its tray eject):
