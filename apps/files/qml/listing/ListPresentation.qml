@@ -27,8 +27,7 @@ Item {
     }
     property int previousMode: VimModeController.Normal
 
-    // Leading file-type icon cell (SPEC.md REQ-F-008/010); the header's Name label is inset by the
-    // same width plus columnSpacing so the two rows stay aligned (REQ-F-009).
+    // Name aligns with the leading file icon. The line-number gutter header stays blank.
     readonly property real iconColumnWidth: 32
     readonly property real sizeColumnWidth: 88
     // Widest expected rendering of "yyyy-MM-dd HH:mm" (all-digit fields, so "9" stands in for the
@@ -114,6 +113,11 @@ Item {
             anchors.leftMargin: root.lineNumberGutterWidth + root.listInset
             anchors.rightMargin: root.listInset
             columns: detailColumns
+            objectName: "listingSortHeader"
+            onSortRequested: column => {
+                if (column === "name")
+                    root.controller.toggleSortDirection();
+            }
         }
 
         HnSeparator {
@@ -253,6 +257,15 @@ Item {
                 rightPadding: 0
                 currentItemSelects: false
                 keyboardCursor: !inlineEditor.activeFocus && ListView.isCurrentItem && (delegate.activeFocus || delegate.ListView.view.activeFocus)
+                HnSurfaceFrame {
+                    objectName: "inactiveCursor"
+                    anchors.fill: parent
+                    surfaceRole: HnSurfaceRole.Control
+                    visible: delegate.ListView.isCurrentItem && !listView.activeFocus && !delegate.editingThis
+                    fillColor: "transparent"
+                    borderWidth: HnMetrics.borderWidth
+                    borderColor: delegate.selected ? delegate.contentForeground : HoloniightPalette.borderHover
+                }
                 // The count notifier also covers membership changes with an unchanged count.
                 highlighted: root.controller.vim.selectedCount > 0 && root.controller.vim.isRowSelected(delegate.index)
                 columns: detailColumns

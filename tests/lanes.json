@@ -699,6 +699,7 @@
     "WindowPanelFocus.CollectionsHaveOneTabStopAndOneCursor",
     "WindowPanelFocus.HeaderEntryTargetsCurrentSegmentAtRootAndNarrowWidths",
     "WindowPanelFocus.ListingOwnsStartupFocus",
+    "WindowPanelFocus.NameHeaderSharesKeyboardSortAndConsumesCount",
     "WindowPanelFocus.LocationEditorUsesConventionalTextInputInBothProfiles",
     "WindowPanelFocus.PlainHLMovesWithinBreadcrumbsWithoutNavigating",
     "WindowPanelFocus.RecognizesSidebarChildrenAndExcludesPreviewAndFooter",

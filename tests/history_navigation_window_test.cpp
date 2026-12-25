@@ -961,6 +961,30 @@ TEST(WindowPanelFocus, TabFollowsHeaderVisualOrder) {
   EXPECT_TRUE(list->hasActiveFocus());
 }
 
+TEST(WindowPanelFocus, NameHeaderSharesKeyboardSortAndConsumesCount) {
+  HistoryWindow rendered;
+  ASSERT_TRUE(rendered.start());
+  auto& controller = rendered.controller;
+  auto* header = rendered.window->findChild<QQuickItem*>("listingSortHeader");
+  ASSERT_NE(header, nullptr);
+  const bool initial = controller.listing()->sortDescending();
+  const auto request = [&](const QString& column) {
+    EXPECT_TRUE(QMetaObject::invokeMethod(header, "sortRequested", Q_ARG(QString, column)));
+  };
+  request("size");
+  EXPECT_EQ(controller.listing()->sortDescending(), initial);
+  controller.handleKey("3");
+  request("name");
+  EXPECT_NE(controller.listing()->sortDescending(), initial);
+  controller.handleKey(controller.cursorRow() == 0 ? "j" : "k");
+  EXPECT_EQ(controller.cursorRow(), 1);
+  controller.handleKey("s");
+  EXPECT_EQ(controller.listing()->sortDescending(), initial);
+  controller.handleKey("/");
+  request("name");
+  EXPECT_EQ(controller.listing()->sortDescending(), initial);
+}
+
 TEST(WindowPanelFocus, CollectionsHaveOneTabStopAndOneCursor) {
   for (bool icons : {false, true}) {
     HistoryWindow rendered;
@@ -984,6 +1008,9 @@ TEST(WindowPanelFocus, CollectionsHaveOneTabStopAndOneCursor) {
     }));
     for (auto* entry : entries) {
       EXPECT_FALSE(entry->activeFocusOnTab());
+      auto* inactive = entry->findChild<QQuickItem*>("inactiveCursor");
+      ASSERT_NE(inactive, nullptr);
+      EXPECT_FALSE(inactive->isVisible());
       cursors += entry->property("keyboardCursor").toBool() ? 1 : 0;
     }
     EXPECT_EQ(cursors, 1);
@@ -993,6 +1020,7 @@ TEST(WindowPanelFocus, CollectionsHaveOneTabStopAndOneCursor) {
     for (auto* entry : entries) {
       EXPECT_FALSE(entry->hasActiveFocus());
       EXPECT_FALSE(entry->property("keyboardCursor").toBool());
+      EXPECT_EQ(entry->findChild<QQuickItem*>("inactiveCursor")->isVisible(), entry->property("index").toInt() == row);
     }
     QTest::keyClick(rendered.window, Qt::Key_Backtab);
     EXPECT_TRUE(view->hasActiveFocus());

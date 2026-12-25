@@ -317,7 +317,8 @@ void DirectoryController::toggleHidden() {
   }
 }
 void DirectoryController::toggleSortDirection() {
-  if (vim_.currentMode() != VimModeController::Mode::Insert) {
+  takeCount();
+  if (historyNavigationEnabled() && !trashView()) {
     navigation_.listing().setSortDescending(!navigation_.listing().sortDescending());
   }
 }

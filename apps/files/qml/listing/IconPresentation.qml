@@ -185,7 +185,16 @@ Item {
                 bottomPadding: 0
                 currentItemSelects: false
                 solidSelection: false
-                keyboardCursor: cell.GridView.isCurrentItem && (activeFocus || cell.GridView.view.activeFocus)
+                keyboardCursor: !inlineEditor.activeFocus && cell.GridView.isCurrentItem && (activeFocus || cell.GridView.view.activeFocus)
+                HnSurfaceFrame {
+                    objectName: "inactiveCursor"
+                    anchors.fill: parent
+                    surfaceRole: HnSurfaceRole.Control
+                    visible: cell.GridView.isCurrentItem && !listView.activeFocus && !delegate.editingThis
+                    fillColor: "transparent"
+                    borderWidth: HnMetrics.borderWidth
+                    borderColor: delegate.selected ? delegate.contentForeground : HoloniightPalette.borderHover
+                }
                 // The count notifier also covers membership changes with an unchanged count.
                 highlighted: root.controller.vim.selectedCount > 0 && root.controller.vim.isRowSelected(index)
                 contentItem: Item {

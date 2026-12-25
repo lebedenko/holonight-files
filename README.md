@@ -7,9 +7,12 @@ A keyboard-driven, Vim-like HoloNight file manager for native Wayland. Stage 1
 acceptance status is tracked in [browse-folder verification](docs/sdd/browse-folder/VERIFICATION.md). It provides an asynchronously populated, naturally
 sorted directory listing with a fixed places sidebar, live filesystem
 watching, and NORMAL-mode keyboard navigation (`j`/`k`, count-prefixed
-motions, `gg`/`G`, `h`/`l`/Enter, `.` for hidden files, `s` to reverse filename sorting).
+motions, `gg`/`G`, `h`/`l`/Enter, `.` for hidden files, `s` or the Name header to reverse filename sorting).
+A thin outline keeps the current entry visible when focus leaves List or Grid.
+Modified dates use the local short date and time format. Hover for the full timestamp.
+In NORMAL mode the footer shows the filtered item count after scanning, yielding to selection and operation feedback.
 The compact List/Icons selector sits 8 px after the breadcrumb frame and changes presentation
-for the current session. The selected view has a primary-colored icon and subtle background.
+for the current session. The selected view has a primary-colored icon, underline and subtle background.
 Icons show 64 px image thumbnails or themed icons and two-line filenames, with 8 px between tiles
 and around the container edges, including selection and hover backgrounds.
 Neither view contains a parent entry. Use the Up button or `h` in List to open the parent folder.
@@ -72,7 +75,9 @@ bookmarks in file order — the first wins); symlinks are never canonicalised
 for this comparison. Tab into the sidebar, move with Up/Down or `j`/`k`, and activate with
 Enter/Space or a click; activation requires NORMAL mode without a prompt or
 Quick Look. Places and Devices share one scroll area and one keyboard cursor, which
-crosses between the sections. Navigation returns focus to the listing and participates in
+crosses between the sections. The scrollbar stays visible while Places and Devices overflow.
+Grouped partitions are indented. Use the unmount button on a partition or the eject button on the drive to remove the whole drive.
+Hover over a shortened capacity caption to see both amounts. Navigation returns focus to the listing and participates in
 history. See the [places sources specification](docs/sdd/places-sources/SPEC.md)
 and the prior [Places verification](docs/sdd/places/VERIFICATION.md).
 Stage 2 ("Inspect a selection") is also implemented: a docked preview pane
