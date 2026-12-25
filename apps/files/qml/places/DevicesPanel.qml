@@ -234,8 +234,9 @@ Item {
                     focusPolicy: Qt.NoFocus
                     readonly property bool unmount: row.removalVerb === DevicesModel.Unmount
                     readonly property string symbol: unmount ? "media-unmount-symbolic" : "media-eject-symbolic"
-                    icon.name: root.removalIcon(symbol, HnIconProvider.themeRevision)
-                    icon.source: icon.name.length ? "" : unmount ? "qrc:/qt/qml/HolonightFiles/icons/unmount-fallback.svg" : "qrc:/qt/qml/HolonightFiles/icons/eject-fallback.svg"
+                    readonly property string themeIconName: root.removalIcon(symbol, HnIconProvider.themeRevision)
+                    icon.name: themeIconName
+                    icon.source: themeIconName.length ? "" : unmount ? "qrc:/qt/qml/HolonightFiles/icons/unmount-fallback.svg" : "qrc:/qt/qml/HolonightFiles/icons/eject-fallback.svg"
                     Accessible.name: row.removalLabel
                     Controls.ToolTip.text: row.removalLabel
                     Controls.ToolTip.visible: hovered && enabled

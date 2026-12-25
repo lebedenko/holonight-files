@@ -2,7 +2,7 @@
 
 #include <QIcon>
 
-bool IconFallbacks::hasThemeIcon(const QString& name) const { return QIcon::hasThemeIcon(name); }
+bool IconFallbacks::hasThemeIcon(const QString& name) { return QIcon::hasThemeIcon(name); }
 
 bool IconFallbacks::isUnresolved(const QString& chain) const { return unresolved_.contains(chain); }
 
