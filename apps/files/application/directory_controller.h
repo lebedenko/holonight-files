@@ -40,6 +40,7 @@ class DirectoryController : public QObject {
   Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
   Q_PROPERTY(QString directoryError READ directoryError NOTIFY directoryStateChanged)
   Q_PROPERTY(bool scanning READ scanning NOTIFY directoryStateChanged)
+  Q_PROPERTY(int visibleEntryCount READ visibleEntryCount NOTIFY visibleEntryCountChanged)
   Q_PROPERTY(int cursorRow READ cursorRow NOTIFY cursorChanged)
   Q_PROPERTY(FilesDirectoryProxyModel* listing READ listing CONSTANT)
   Q_PROPERTY(PlacesModel* places READ places CONSTANT)
@@ -77,6 +78,7 @@ class DirectoryController : public QObject {
   [[nodiscard]] QString statusMessage() const { return status_message_; }
   [[nodiscard]] QString directoryError() const { return navigation_.model().directoryError(); }
   [[nodiscard]] bool scanning() const { return navigation_.model().scanning(); }
+  [[nodiscard]] int visibleEntryCount() const { return navigation_.listing().rowCount(); }
   [[nodiscard]] int cursorRow() const { return qMax(0, navigation_.cursorIndex()); }
   FilesDirectoryProxyModel* listing() { return &navigation_.listing(); }
   PlacesModel* places() { return &places_; }
@@ -164,6 +166,7 @@ class DirectoryController : public QObject {
   void historyChanged();
   void cursorChanged();
   void directoryStateChanged();
+  void visibleEntryCountChanged();
   void statusMessageChanged();
   void interactionChanged();
   void quickLookOpenChanged();

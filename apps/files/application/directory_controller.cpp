@@ -112,6 +112,12 @@ DirectoryController::DirectoryController(HoloNight::System::StorageController* s
       navigation_.model().refresh();
     }
   });
+  connect(&navigation_.listing(), &QAbstractItemModel::rowsInserted, this,
+          &DirectoryController::visibleEntryCountChanged);
+  connect(&navigation_.listing(), &QAbstractItemModel::rowsRemoved, this,
+          &DirectoryController::visibleEntryCountChanged);
+  connect(&navigation_.listing(), &QAbstractItemModel::modelReset, this,
+          &DirectoryController::visibleEntryCountChanged);
   connect(&navigation_.listing(), &QAbstractItemModel::rowsInserted, this, &DirectoryController::listingChanged);
   connect(&navigation_.listing(), &QAbstractItemModel::rowsRemoved, this, &DirectoryController::listingChanged);
   connect(&navigation_.listing(), &QAbstractItemModel::modelReset, this, &DirectoryController::listingChanged);

@@ -198,13 +198,22 @@ RowLayout {
         role: HnTypographyRole.Caption
         color: HoloniightPalette.textMuted
         // Keep this slot in the layout when empty, so selection changes do not move other content.
-        opacity: root.controller.vim.selectedCount > 0 || root.controller.vim.currentMode === VimModeController.Mark ? 1 : 0
+        readonly property bool showSelection: root.controller.vim.selectedCount > 0 || root.controller.vim.currentMode === VimModeController.Mark
+        readonly property bool showCount: !showSelection && root.controller.vim.currentMode === VimModeController.Normal && !root.controller.scanning && !root.controller.trashView && root.controller.currentPath.length > 0 && !root.controller.tasks.busy && !root.controller.tasks.hasPrompt && !root.controller.directoryError.length && !root.controller.statusMessage.length
+        opacity: showSelection || showCount ? 1 : 0
         Accessible.ignored: opacity === 0
         horizontalAlignment: Text.AlignRight
         elide: Text.ElideRight
         Layout.minimumWidth: Layout.preferredWidth
         Layout.preferredWidth: Math.min(Math.ceil(selectionCountMetric.advanceWidth), root.width * 0.4)
         Layout.maximumWidth: Layout.preferredWidth
-        rawText: qsTr("%1 selected").arg(root.controller.vim.selectedCount) + (root.controller.selection.hiddenSelectedCount > 0 ? qsTr(" (%1 hidden)").arg(root.controller.selection.hiddenSelectedCount) : "")
+        rawText: {
+            if (showSelection)
+                return qsTr("%1 selected").arg(root.controller.vim.selectedCount) + (root.controller.selection.hiddenSelectedCount > 0 ? qsTr(" (%1 hidden)").arg(root.controller.selection.hiddenSelectedCount) : "");
+            if (!showCount)
+                return "";
+            const count = root.controller.visibleEntryCount;
+            return count === 1 ? qsTr("%n item", "", count) : qsTr("%n items", "", count);
+        }
     }
 }

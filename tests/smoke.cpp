@@ -16,6 +16,7 @@
 #include <QGuiApplication>
 #include <QIcon>
 #include <QImage>
+#include <QLocale>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -1706,6 +1707,7 @@ TEST(Files, ModeStatusBarShowsProgressAndConflictPromptAndCtrlCCancels) {
   ASSERT_NE(conflictLabel, nullptr);
   ASSERT_TRUE(QTest::qWaitFor([&] { return conflictLabel->property("visible").toBool(); }));
   EXPECT_TRUE(conflictLabel->property("rawText").toString().contains("b.txt"));
+  EXPECT_EQ(window->findChild<QQuickItem*>("visualStatusLabel")->opacity(), 0);
   EXPECT_TRUE(controller.tasks()->busy());
 
   const auto capture = qEnvironmentVariable("FILES_CAPTURE_PREFIX");
@@ -2962,6 +2964,60 @@ struct BadgeHarness {
   }
 };
 }  // namespace
+
+TEST(Files, FooterCountsFilteredEntriesAfterScanning) {
+  QTemporaryDir empty;
+  QTemporaryDir populated;
+  ASSERT_FALSE(files_test::writeFile(populated, "visible").isEmpty());
+  ASSERT_FALSE(files_test::writeFile(populated, ".hidden").isEmpty());
+  DirectoryController controller{files_test::imageRuntime};
+  auto loaded = loadActiveWindow(controller, empty.path());
+  ASSERT_NE(loaded.list, nullptr);
+  auto* label = loaded.window->findChild<QQuickItem*>("visualStatusLabel");
+  ASSERT_NE(label, nullptr);
+  EXPECT_EQ(label->property("rawText").toString(), "0 items");
+  controller.open(populated.path());
+  ASSERT_TRUE(controller.scanning());
+  EXPECT_EQ(label->opacity(), 0);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !controller.scanning(); }));
+  EXPECT_EQ(controller.visibleEntryCount(), 1);
+  EXPECT_EQ(label->property("rawText").toString(), "1 item");
+  controller.toggleHidden();
+  EXPECT_EQ(label->property("rawText").toString(), "2 items");
+  controller.handleKey("v");
+  EXPECT_EQ(label->property("rawText").toString(), "1 selected");
+  controller.handleKey("Escape");
+  controller.handleKey("D");
+  ASSERT_TRUE(controller.tasks()->hasPrompt());
+  EXPECT_EQ(label->opacity(), 0);
+  controller.handleKey("n");
+  controller.open(empty.filePath("missing"));
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !controller.directoryError().isEmpty(); }));
+  EXPECT_EQ(label->opacity(), 0);
+}
+
+TEST(Files, ModifiedTimestampUsesLocaleAndRetainsFullTooltip) {
+  const QLocale previous;
+  const auto restore = qScopeGuard([&] { QLocale::setDefault(previous); });
+  for (const auto* locale : {"en_US", "de_DE"}) {
+    QLocale::setDefault(QLocale(locale));
+    BadgeHarness harness;
+    ASSERT_TRUE(harness.ready());
+    auto* row = harness.loaded.list->property("currentItem").value<QQuickItem*>();
+    ASSERT_NE(row, nullptr);
+    const auto modified = row->property("modified").toDateTime();
+    ASSERT_TRUE(modified.isValid());
+    EXPECT_EQ(row->property("modifiedText").toString(), QLocale().toString(modified, QLocale::ShortFormat));
+    auto* area = row->findChild<QQuickItem*>("modifiedTooltipArea");
+    ASSERT_NE(area, nullptr);
+    EXPECT_EQ(evaluateInContext(area, "Controls.ToolTip.text"), row->property("modifiedText"));
+    const QString error(100, 'x');
+    row->setProperty("statError", error);
+    row->setProperty("statFailed", true);
+    EXPECT_EQ(row->property("modifiedText"), error);
+    EXPECT_EQ(evaluateInContext(area, "Controls.ToolTip.text"), error);
+  }
+}
 
 TEST(Files, ModeBadgeNormalMode) {
   BadgeHarness harness;

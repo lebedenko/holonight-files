@@ -20,6 +20,12 @@ Item {
 
     implicitHeight: placeList.y + placeList.height + root.inset
 
+    // Include the theme revision in the binding so a live theme change repeats the lookup.
+    function placeIcon(name: string, revision: int): string {
+        const symbolic = name + "-symbolic";
+        return IconFallbacks.hasThemeIcon(symbolic) ? symbolic : name;
+    }
+
     function gapBefore(index: int): real {
         return root.navigator.startsPlaceGroup(index) ? HnMetrics.internalSpacing(HnControlSize.Compact) : 0;
     }
@@ -104,11 +110,7 @@ Item {
                     objectName: "placeThemeIcon"
                     anchors.centerIn: parent
                     size: parent.implicitWidth
-                    name: {
-                        HnIconProvider.themeRevision;
-                        const symbolic = row.iconName + "-symbolic";
-                        return IconFallbacks.hasThemeIcon(symbolic) ? symbolic : row.iconName;
-                    }
+                    name: root.placeIcon(row.iconName, HnIconProvider.themeRevision)
                     rendering: name.endsWith("-symbolic") ? HnIcon.Semantic : HnIcon.Original
                     normalColor: button.contentForeground
                     visible: !hasError

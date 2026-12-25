@@ -29,18 +29,12 @@ Item {
 
     // Name aligns with the leading file icon. The line-number gutter header stays blank.
     readonly property real iconColumnWidth: 32
-    readonly property real sizeColumnWidth: 88
-    // Widest expected rendering of "yyyy-MM-dd HH:mm" (all-digit fields, so "9" stands in for the
-    // widest glyph in every position); measured against an offstage label using the exact role/
-    // font the delegate's own Modified field renders with, rather than re-deriving font metrics.
-    readonly property real modifiedColumnWidth: Math.ceil(modifiedColumnMetric.implicitWidth)
     readonly property real columnSpacing: HnMetrics.internalSpacing(HnControlSize.Compact)
     // Every non-gutter column carries this much padding on each side of its content.
     readonly property real cellPadding: 8
     // Breathing room between the selection and the header rule, gutter and right sidebar. The top and
     // bottom gaps are list header/footer items, so they only show at the ends of the scroll range.
     readonly property real listInset: 4
-    readonly property real columnPadding: HnMetrics.horizontalPadding(HnControlSize.Normal)
     readonly property bool showSize: detailColumns.showSize
     readonly property bool showModified: detailColumns.showModified
     // Vim-hybrid line-number gutter (line-number-gutter SPEC.md REQ-F-004/REQ-C-004): wide enough
@@ -52,13 +46,6 @@ Item {
     // String length rather than log10 so exact powers of ten never round wrong.
     function lineNumberGutterDigitsFor(rowCount: int): int {
         return Math.max(3, String(rowCount).length);
-    }
-
-    HnLabel {
-        id: modifiedColumnMetric
-        visible: false
-        role: HnTypographyRole.Caption
-        rawText: "9999-99-99 99:99"
     }
 
     HnLabel {
@@ -272,7 +259,26 @@ Item {
                 title: name
                 filename: name
                 sizeText: isDir ? "" : HnFormat.formatSize(size)
-                modifiedText: statFailed ? statError : Qt.formatDateTime(modified, "yyyy-MM-dd HH:mm")
+                modifiedText: {
+                    if (statFailed)
+                        return statError;
+                    if (!modified || isNaN(modified.getTime()))
+                        return qsTr("Unavailable");
+                    return modified.toLocaleString(Qt.locale(), Locale.ShortFormat) || modified.toISOString();
+                }
+
+                Item {
+                    objectName: "modifiedTooltipArea"
+                    anchors.right: parent.right
+                    width: detailColumns.modifiedWidth
+                    height: parent.height
+                    visible: detailColumns.showModified && !delegate.editingThis
+                    HoverHandler {
+                        id: modifiedHover
+                    }
+                    Controls.ToolTip.text: delegate.modifiedText
+                    Controls.ToolTip.visible: modifiedHover.hovered && delegate.modifiedText.length > 0
+                }
 
                 // Numbers live in the strip left of the list view; the delegate's own selection fill
                 // therefore never covers the gutter.
