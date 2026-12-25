@@ -13,7 +13,7 @@ Rectangle {
 
     implicitHeight: 4
     radius: height / 2
-    color: HoloniightPalette.surfaceRaised
+    color: HoloniightPalette.borderHover
     Accessible.role: Accessible.ProgressBar
 
     Rectangle {

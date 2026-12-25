@@ -23,7 +23,9 @@ Flickable {
     Accessible.name: qsTr("Sidebar")
 
     Controls.ScrollBar.vertical: Controls.ScrollBar {
+        id: scrollBar
         objectName: "sidebarScrollBar"
+        policy: root.contentHeight > root.height ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
     }
 
     function activateCursor(): void {
@@ -119,7 +121,7 @@ Flickable {
 
     Column {
         id: column
-        width: root.width
+        width: root.width - (scrollBar.policy === Controls.ScrollBar.AlwaysOn ? scrollBar.width : 0)
         // Each section carries its own inset top and bottom, so the separator sits midway between.
         spacing: 0
 

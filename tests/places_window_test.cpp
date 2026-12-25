@@ -464,6 +464,11 @@ TEST(PlacesWindow, SidebarIsOneScrollAreaReachingDevices) {
   EXPECT_TRUE(contentItem->isAncestorOf(view.devices_list));
   ASSERT_TRUE(
       QTest::qWaitFor([&] { return view.sidebar->property("contentHeight").toReal() > view.sidebar->height(); }));
+  auto* bar = view.find("sidebarScrollBar");
+  ASSERT_NE(bar, nullptr);
+  EXPECT_TRUE(bar->isVisible());
+  EXPECT_EQ(evaluateIn(bar, "policy === Controls.ScrollBar.AlwaysOn"), true);
+  EXPECT_LE(view.devices_list->mapToItem(view.sidebar, QPointF(view.devices_list->width(), 0)).x(), bar->x());
   view.sidebar->setProperty("contentY", view.sidebar->property("contentHeight").toReal() - view.sidebar->height());
   auto* last = view.deviceRow("b");
   ASSERT_NE(last, nullptr);
@@ -583,6 +588,9 @@ TEST(PlacesWindow, DeviceRowsCentreIconAndRemovalControlAndAbsorbWidth) {
   // Measured or not, mounted or not, every row is equally tall (REQ-F-043).
   EXPECT_NEAR(view.part("plain", "deviceRowBody")->height(), view.part("measured", "deviceRowBody")->height(), 0.5);
   view.setSidebarWidth(220);
+  auto* caption = view.part("measured", "capacityText");
+  EXPECT_EQ(evaluateIn(caption, "Controls.ToolTip.text"), caption->property("rawText"));
+  EXPECT_EQ(evaluateIn(view.part("measured", "deviceRowBody"), "Accessible.description"), caption->property("rawText"));
   const auto iconWidth = view.part("measured", "deviceIcon")->width();
   const auto buttonWidth = view.part("measured", "deviceRemoveButton")->width();
   const auto contentWidth = view.part("measured", "deviceContent")->width();
@@ -608,13 +616,13 @@ TEST(PlacesWindow, ExternalAndOpticalRowsShowOneSharedEjectControl) {
           child->isVisible() && (className.contains("Button") || className.contains("HnIconButton")) ? 1 : 0;
     }
     EXPECT_EQ(visibleButtons, 1) << target;  // REQ-F-010: no separate Unmount while mounted
-    const auto icon = evaluateIn(view.part(target, "deviceRemoveButton"), "icon.source");
+    const auto icon = evaluateIn(view.part(target, "deviceRemoveButton"), "icon.name || icon.source.toString()");
     if (source.isValid()) {
       EXPECT_EQ(icon, source);  // REQ-F-014
     }
     source = icon;
   }
-  EXPECT_TRUE(source.toString().startsWith("qrc:/qt/qml/HolonightFiles/icons/")) << source.toString().toStdString();
+  EXPECT_TRUE(source.toString().contains("eject"));
   // The shared glyph is disambiguated by its accessible name (REQ-NF-002).
   EXPECT_NE(evaluateIn(view.part("usb", "deviceRemoveButton"), "Accessible.name").toString(),
             evaluateIn(view.part("disc", "deviceRemoveButton"), "Accessible.name").toString());
@@ -1175,6 +1183,15 @@ TEST(PlacesWindow, DriveKeyboardCursorRecoversWithoutRepeatingRemoval) {
   view.storage_backend.volumes.last().mountPoints = {"/media/b"};
   view.storage_backend.publish();
   ASSERT_TRUE(QTest::qWaitFor([&] { return view.deviceRow("b") != nullptr; }));
+  auto* columns = view.part("b", "deviceColumns");
+  EXPECT_EQ(columns->x() - view.part("drive", "deviceColumns")->x(),
+            evaluateIn(columns, "HnMetrics.internalSpacing(HnControlSize.Normal)").toReal());
+  EXPECT_TRUE(evaluateIn(view.part("b", "deviceRemoveButton"), "icon.name || icon.source.toString()")
+                  .toString()
+                  .contains("unmount"));
+  EXPECT_TRUE(evaluateIn(view.part("drive", "deviceRemoveButton"), "icon.name || icon.source.toString()")
+                  .toString()
+                  .contains("eject"));
   EXPECT_EQ(evaluateIn(view.part("b", "deviceRemoveButton"), "Accessible.name"),
             SidebarDevicesModel::tr("Unmount partition"));
   EXPECT_TRUE(navigator->moveDown());

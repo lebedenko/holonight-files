@@ -18,6 +18,7 @@ QHash<int, QByteArray> SidebarDevicesModel::roleNames() const {
   auto names = source_.roleNames();
   names.insert(kHeader, "driveHeader");
   names.insert(kExpanded, "expanded");
+  names.insert(kGroupedPartition, "groupedPartition");
   return names;
 }
 
@@ -44,6 +45,8 @@ QVariant SidebarDevicesModel::data(const QModelIndex& index, int role) const {
   switch (role) {
     case kHeader:
       return row.header;
+    case kGroupedPartition:
+      return row.partition;
     case kExpanded:
       return row.header && groups_.value(row.drive).expanded;
     case DevicesModel::DriveId:

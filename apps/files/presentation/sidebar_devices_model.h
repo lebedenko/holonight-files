@@ -17,6 +17,7 @@ class SidebarDevicesModel : public QAbstractListModel {
  private:
   static constexpr int kHeader = DevicesModel::CapacityText + 1;
   static constexpr int kExpanded = kHeader + 1;
+  static constexpr int kGroupedPartition = kExpanded + 1;
   struct Group {
     bool mounted = false;
     bool expanded = false;

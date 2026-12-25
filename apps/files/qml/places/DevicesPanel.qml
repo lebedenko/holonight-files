@@ -69,6 +69,7 @@ Item {
         required property string driveId
         required property int removalVerb
         required property string removalLabel
+        required property bool groupedPartition
         required property bool driveHeader
         required property bool expanded
         required property bool busy
@@ -121,11 +122,11 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.leftMargin: row.padding
+                anchors.leftMargin: row.padding + (row.groupedPartition ? root.inset : 0)
                 anchors.rightMargin: HnMetrics.internalSpacing(HnControlSize.Compact)
                 spacing: HnMetrics.internalSpacing(HnControlSize.Normal)
 
-                // Keep drive names aligned with volume names. Render the detailed device
+                // Render the detailed device
                 // artwork at the theme's 24-unit size and match the compact header arrows.
                 Item {
                     id: iconSlot
@@ -203,7 +204,13 @@ Item {
                         fraction: row.capacityFraction
                     }
                     HnLabel {
+                        id: caption
                         objectName: "capacityText"
+                        HoverHandler {
+                            id: captionHover
+                        }
+                        Controls.ToolTip.text: caption.rawText
+                        Controls.ToolTip.visible: caption.truncated && captionHover.hovered
                         visible: !row.driveHeader
                         Layout.fillWidth: true
                         rawText: row.capacityValid ? row.capacityText : row.stateText
@@ -213,8 +220,7 @@ Item {
                     }
                 }
 
-                // Column 3: the single removal control; one eject glyph for every verb, named by its
-                // accessible label (REQ-F-014, REQ-F-040, REQ-NF-002).
+                // The verb determines both the artwork and the existing removal action.
                 HnIconButton {
                     objectName: "deviceRemoveButton"
                     Layout.alignment: Qt.AlignVCenter
@@ -222,7 +228,13 @@ Item {
                     visible: row.removalVerb !== DevicesModel.NoVerb
                     enabled: !row.busy && root.activationEnabled
                     focusPolicy: Qt.NoFocus
-                    icon.source: "qrc:/qt/qml/HolonightFiles/icons/eject-fallback.svg"
+                    readonly property bool unmount: row.removalVerb === DevicesModel.Unmount
+                    readonly property string symbol: unmount ? "media-unmount-symbolic" : "media-eject-symbolic"
+                    icon.name: {
+                        HnIconProvider.themeRevision;
+                        return IconFallbacks.hasThemeIcon(symbol) ? symbol : "";
+                    }
+                    icon.source: icon.name.length ? "" : unmount ? "qrc:/qt/qml/HolonightFiles/icons/unmount-fallback.svg" : "qrc:/qt/qml/HolonightFiles/icons/eject-fallback.svg"
                     Accessible.name: row.removalLabel
                     Controls.ToolTip.text: row.removalLabel
                     Controls.ToolTip.visible: hovered && enabled
