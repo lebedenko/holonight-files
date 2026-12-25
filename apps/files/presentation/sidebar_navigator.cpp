@@ -100,6 +100,13 @@ void SidebarNavigator::navigate(int command, int count, qreal viewportHeight, co
   emit revealRequested(section(), index());
 }
 
-bool SidebarNavigator::startsBookmarks(int row) const {
-  return places_ && places_->index(row).data(PlacesModel::StartsBookmarksRole).toBool();
+bool SidebarNavigator::startsPlaceGroup(int row) const {
+  if (!places_ || row <= 0) {
+    return false;
+  }
+  const auto current = places_->index(row);
+  return current.data(PlacesModel::StartsBookmarksRole).toBool() ||
+         (current.data(PlacesModel::OriginRole).value<PlacesModel::Origin>() == PlacesModel::Origin::Trash &&
+          places_->index(row - 1).data(PlacesModel::OriginRole).value<PlacesModel::Origin>() ==
+              PlacesModel::Origin::Bookmark);
 }

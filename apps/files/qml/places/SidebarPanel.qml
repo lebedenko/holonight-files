@@ -85,7 +85,7 @@ Flickable {
         let top = places.y + places.list.y;
         for (let i = 0; i < places.list.count; ++i) {
             tops.push(top);
-            top += placeMetrics.implicitHeight + (root.navigator.startsBookmarks(i) ? gap : 0);
+            top += placeMetrics.implicitHeight + places.gapBefore(i);
         }
         top = devices.y + devices.list.y;
         // The device list is content-sized. Use its actual variable-height delegates.

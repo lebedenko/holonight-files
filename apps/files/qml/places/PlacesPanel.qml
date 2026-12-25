@@ -20,6 +20,10 @@ Item {
 
     implicitHeight: placeList.y + placeList.height + root.inset
 
+    function gapBefore(index: int): real {
+        return root.navigator.startsPlaceGroup(index) ? HnMetrics.internalSpacing(HnControlSize.Compact) : 0;
+    }
+
     function activateRow(index: int): void {
         const place = placeList.itemAtIndex(index) as PlaceRow;
         if (place)
@@ -61,12 +65,9 @@ Item {
         required property string iconName
         required property int origin
         required property int status
-        required property bool startsBookmarks
         width: placeList.width
-        // One extra compact-spacing token before the first bookmark row (REQ-F-028), on top of
-        // ListView's own inter-row spacing; the visible delegate stays anchored to the bottom so
-        // the gap appears above it, not inside it.
-        readonly property real extraGap: row.startsBookmarks ? HnMetrics.internalSpacing(HnControlSize.Compact) : 0
+        // Keep the extra space outside the visible button and its keyboard ring.
+        readonly property real extraGap: root.gapBefore(row.index)
         height: button.implicitHeight + row.extraGap
 
         readonly property bool isCursor: root.navigator.section === SidebarNavigator.Places && root.navigator.index === row.index
@@ -103,14 +104,20 @@ Item {
                     objectName: "placeThemeIcon"
                     anchors.centerIn: parent
                     size: parent.implicitWidth
-                    source: "image://icon/" + row.iconName + "?revision=" + HnAppearance.revision + "&logicalSize=" + themeIcon.size
-                    rendering: HnIcon.Original
+                    name: {
+                        HnIconProvider.themeRevision;
+                        const symbolic = row.iconName + "-symbolic";
+                        return IconFallbacks.hasThemeIcon(symbolic) ? symbolic : row.iconName;
+                    }
+                    rendering: name.endsWith("-symbolic") ? HnIcon.Semantic : HnIcon.Original
+                    normalColor: button.contentForeground
                     visible: !hasError
                 }
                 HnIcon {
                     objectName: "placeFallbackIcon"
                     anchors.centerIn: parent
                     size: parent.implicitWidth
+                    normalColor: button.contentForeground
                     source: themeIcon.hasError ? "qrc:/qt/qml/HolonightFiles/icons/folder-fallback.svg" : ""
                     visible: themeIcon.hasError
                 }

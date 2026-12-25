@@ -499,6 +499,7 @@
     "PlacesWindow.RemovalKeyIsSuppressedWhileAModeOrPromptOrQuickLookHoldsTheWindow",
     "PlacesWindow.SeparatorSitsBetweenPlacesAndDevicesAtEveryWidth",
     "PlacesWindow.SharedNavigationProfilesAndSectionPaging",
+    "PlacesWindow.SelectedPlacePrefersSymbolicAndPreservesOriginalArtwork",
     "PlacesWindow.SidebarIsOneScrollAreaReachingDevices",
     "PlacesWindow.SidebarKeysCrossActivateAndRemove",
     "PlacesWindow.SidebarSectionsSizeToTheirRows",

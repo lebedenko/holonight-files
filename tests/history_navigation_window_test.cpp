@@ -527,6 +527,11 @@ TEST(WindowHistoryNavigation, ViewSelectorHighlightsControllerSelectionThroughHo
     auto* other = iconView ? list : icons;
     ASSERT_TRUE(QTest::qWaitFor([&] { return selected->property("checked").toBool(); }));
     EXPECT_FALSE(other->property("checked").toBool());
+    auto* indicator = selected->findChild<QQuickItem*>("checkedViewIndicator");
+    ASSERT_NE(indicator, nullptr);
+    EXPECT_TRUE(indicator->isVisible());
+    EXPECT_FALSE(other->findChild<QQuickItem*>("checkedViewIndicator")->isVisible());
+    EXPECT_EQ(QQmlProperty::read(other, "icon.color").value<QColor>(), paletteColor("textMuted"));
     EXPECT_EQ(background(other)->property("color").value<QColor>(), QColor(Qt::transparent));
     EXPECT_EQ(selected->property("focusPolicy").toInt(), Qt::TabFocus);
     auto* icon = selected->findChild<QQuickItem*>("hnIconButtonIcon");
@@ -544,6 +549,7 @@ TEST(WindowHistoryNavigation, ViewSelectorHighlightsControllerSelectionThroughHo
     QTest::mousePress(rendered.window, Qt::LeftButton, Qt::NoModifier, center);
     EXPECT_TRUE(selected->property("checked").toBool());
     EXPECT_EQ(background(selected)->property("color").value<QColor>(), paletteColor("surface"));
+    EXPECT_TRUE(indicator->isVisible());
     QTest::mouseRelease(rendered.window, Qt::LeftButton, Qt::NoModifier, center);
     rendered.controller.setProperty("finderOpen", true);
     ASSERT_FALSE(selected->isEnabled());

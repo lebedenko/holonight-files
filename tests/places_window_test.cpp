@@ -315,6 +315,9 @@ TEST(PlacesWindow, ExtraSpacingGapPrecedesFirstBookmarkRow) {
   const auto extraGap = bm1RowItem->property("extraGap").toReal();
   EXPECT_EQ(extraGap, 4);
   EXPECT_NEAR(gapBeforeBookmarks - gapBetweenBookmarks, extraGap, 1.0);
+  auto* trash = itemAt(3);
+  ASSERT_NE(trash, nullptr);
+  EXPECT_NEAR(delegateTop(trash) - delegateBottom(bm2RowItem), gapBeforeBookmarks, 1.0);
 }
 
 TEST(PlacesWindow, NoSeparatorOrBookmarksHeadingExistsInThePanel) {
@@ -443,6 +446,25 @@ struct DevicesWindow : PlacesWindow {
   }
 };
 }  // namespace
+
+TEST(PlacesWindow, SelectedPlacePrefersSymbolicAndPreservesOriginalArtwork) {
+  QTemporaryDir root;
+  ASSERT_TRUE(files_test::writeIconTheme(root, "places", {"user-home", "user-home-symbolic", "folder"}));
+  const auto restore = files_test::scopedIconTheme({root.path()}, "places");
+  PlacesWindow view;
+  ASSERT_TRUE(view.start());
+  view.row()->setProperty("path", view.dir.path());
+  ASSERT_TRUE(view.button()->property("selected").toBool());
+  auto* icon = view.button()->findChild<QQuickItem*>("placeThemeIcon");
+  ASSERT_NE(icon, nullptr);
+  EXPECT_EQ(icon->property("name").toString(), "user-home-symbolic");
+  EXPECT_EQ(icon->property("rendering").toInt(), evaluateIn(icon, "HnIcon.Semantic").toInt());
+  EXPECT_EQ(icon->property("resolvedColor"), view.button()->property("contentForeground"));
+  view.row()->setProperty("iconName", "folder");
+  EXPECT_EQ(icon->property("name").toString(), "folder");
+  EXPECT_EQ(icon->property("rendering").toInt(), evaluateIn(icon, "HnIcon.Original").toInt());
+  EXPECT_TRUE(icon->isVisible());
+}
 
 TEST(PlacesWindow, SidebarIsOneScrollAreaReachingDevices) {
   const SeededUserDirs seeded(static_cast<int>(SeededUserDirs::kKeys.size()));

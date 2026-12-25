@@ -61,7 +61,18 @@ HnHeaderBar {
         checkable: true
         autoExclusive: true
         enabled: !root.editingLocation && root.controller.transfersEnabled
-        icon.color: checked && enabled ? HoloniightPalette.primary : "transparent"
+        icon.color: checked ? HoloniightPalette.primary : HoloniightPalette.textMuted
+
+        Rectangle {
+            objectName: "checkedViewIndicator"
+            visible: button.checked
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: HnMetrics.focusBorderWidth
+            width: HnMetrics.iconSize(HnControlSize.Compact)
+            height: HnMetrics.focusBorderWidth
+            color: button.enabled ? HoloniightPalette.primary : HoloniightPalette.textDisabled
+        }
 
         Binding {
             target: button.background
