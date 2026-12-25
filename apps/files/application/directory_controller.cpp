@@ -324,7 +324,7 @@ void DirectoryController::toggleHidden() {
 }
 void DirectoryController::toggleSortDirection() {
   takeCount();
-  if (historyNavigationEnabled() && !trashView()) {
+  if (vim_.currentMode() != VimModeController::Mode::Insert) {
     navigation_.listing().setSortDescending(!navigation_.listing().sortDescending());
   }
 }

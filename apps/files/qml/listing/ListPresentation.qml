@@ -102,7 +102,7 @@ Item {
             columns: detailColumns
             objectName: "listingSortHeader"
             onSortRequested: column => {
-                if (column === "name")
+                if (column === "name" && root.controller.historyNavigationEnabled && !root.controller.trashView)
                     root.controller.toggleSortDirection();
             }
         }
