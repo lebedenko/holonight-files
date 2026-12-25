@@ -479,6 +479,15 @@ TEST(WindowHistoryNavigation, BreadcrumbFrameTracksListingEdges) {
   auto* selector = rendered.window->findChild<QQuickItem*>("viewSelector");
   ASSERT_NE(selector, nullptr);
   const auto checkSelector = [&] {
+    for (const auto* name : {"listViewButton", "iconViewButton"}) {
+      auto* button = selector->findChild<QQuickItem*>(name);
+      ASSERT_NE(button, nullptr);
+      auto* icon = button->findChild<QQuickItem*>("hnIconButtonIcon");
+      ASSERT_NE(icon, nullptr);
+      const auto origin = icon->mapToScene(QPointF()) * rendered.window->devicePixelRatio();
+      EXPECT_NEAR(origin.x(), qRound(origin.x()), 0.001) << name;
+      EXPECT_NEAR(origin.y(), qRound(origin.y()), 0.001) << name;
+    }
     EXPECT_NEAR(selector->mapToScene(QPointF()).x() - HistoryWindow::sceneRight(bar), 8, 0.5);
     EXPECT_LE(HistoryWindow::sceneRight(selector) + 8, close->mapToScene(QPointF()).x() + 0.5);
     EXPECT_NEAR(selector->mapToScene(QPointF(0, selector->height() / 2)).y(),
@@ -487,7 +496,7 @@ TEST(WindowHistoryNavigation, BreadcrumbFrameTracksListingEdges) {
   };
   auto* preview = rendered.window->findChild<QQuickItem*>("previewContainer");
   ASSERT_NE(preview, nullptr);
-  for (int width : {1000, 420, 800}) {
+  for (int width : {1000, 1001, 420, 800}) {
     rendered.window->setWidth(width);
     for (int sidebar : {160, 220, 260}) {
       rendered.window->setProperty("sidebarWidth", sidebar);

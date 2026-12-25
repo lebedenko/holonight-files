@@ -28,15 +28,17 @@ HnHeaderBar {
         return headerContent ? headerContent.focusCurrentSegment() : false;
     }
 
-    function sceneX(item: Item): real {
-        let result = 0;
+    function scenePosition(item: Item): point {
+        let left = 0;
+        let top = 0;
         while (item) {
-            result += item.x;
+            left += item.x;
+            top += item.y;
             item = item.parent;
         }
-        return result;
+        return Qt.point(left, top);
     }
-    readonly property real breadcrumbLeftInset: sceneX(listingPanel) - sceneX(root)
+    readonly property real breadcrumbLeftInset: scenePosition(listingPanel).x - scenePosition(root).x
     readonly property bool historyEnabled: root.controller.historyNavigationEnabled
 
     horizontalPadding: 0
@@ -62,6 +64,18 @@ HnHeaderBar {
         autoExclusive: true
         enabled: !root.editingLocation && root.controller.transfersEnabled
         icon.color: checked ? HoloniightPalette.primary : HoloniightPalette.textMuted
+
+        // Snap the centered glyph in scene coordinates without changing the Row's layout.
+        transform: Translate {
+            readonly property real dpr: button.Window.window ? button.Window.window.devicePixelRatio : 1
+            readonly property point origin: root.scenePosition(button)
+            readonly property real size: HnMetrics.iconSize(button.sizeRole)
+            function correction(position: real): real {
+                return Math.round(position * dpr) / dpr - position;
+            }
+            x: correction(origin.x + Math.round((button.width - size) / 2))
+            y: correction(origin.y + Math.round((button.height - size) / 2))
+        }
 
         Rectangle {
             objectName: "checkedViewIndicator"
