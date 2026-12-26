@@ -15,10 +15,10 @@ HnApplicationWindow {
     required property DirectoryController controller
     property FilesPreferences preferences: null
     readonly property bool vimNavigation: HnInputPreferences.vimNavigation
-    readonly property bool historyEnabled: !commands.visible && !headerBar.editingLocation && controller.historyNavigationEnabled
+    readonly property bool historyEnabled: !contextMenuVisible && !commands.visible && !headerBar.editingLocation && controller.historyNavigationEnabled
     readonly property bool navigationEnabled: historyEnabled && !pathFinder.visible
     readonly property bool panelFocusEnabled: navigationEnabled && vimNavigation
-    readonly property bool windowShortcutsEnabled: !commands.visible && !headerBar.editingLocation && !pathFinder.visible && !controller.tasks.hasPrompt
+    readonly property bool windowShortcutsEnabled: !contextMenuVisible && !commands.visible && !headerBar.editingLocation && !pathFinder.visible && !controller.tasks.hasPrompt
     readonly property bool normalShortcutsEnabled: windowShortcutsEnabled && controller.vim.currentMode === VimModeController.Normal
     property real sidebarWidth: 220
     width: 1000
@@ -27,6 +27,37 @@ HnApplicationWindow {
     minimumHeight: 280
     visible: true
     title: qsTr("HoloNight Files")
+
+    readonly property bool contextMenuVisible: contextMenu.active
+    readonly property bool contextAllowed: !commands.visible && !headerBar.editingLocation && !pathFinder.visible && !controller.finderOpen && !controller.quickLookOpen && !controller.tasks.hasPrompt && !trashView.editingDestination && !directoryListing.dragging && (controller.trashView || controller.transfersEnabled)
+    readonly property bool listingFocus: {
+        for (let item = activeFocusItem; item; item = item.parent) {
+            if (item === directoryListing || item === trashView)
+                return true;
+        }
+        return false;
+    }
+    Shortcut {
+        sequences: ["Shift+F10", "Menu"]
+        autoRepeat: false
+        enabled: window.contextAllowed && window.listingFocus && !window.contextMenuVisible
+        onActivated: contextMenu.show(-1, window.controller.trashView ? trashView.menuAnchor() : directoryListing.menuAnchor(), true)
+    }
+    FilesContextMenu {
+        id: contextMenu
+        anchors.fill: parent
+        controller: window.controller
+        trash: trashView
+        allowed: window.contextAllowed
+        onDismissed: {
+            if (!window.contextAllowed)
+                return;
+            if (window.controller.trashView)
+                trashView.focusListing();
+            else
+                directoryListing.focusListing();
+        }
+    }
 
     function routePanelFocus(direction: string): void {
         let source = activeFocusItem;
@@ -123,7 +154,7 @@ HnApplicationWindow {
         // while SEARCH's own TextField holds it — which handleKey()'s per-character dispatch
         // chain can't guarantee without special-casing every mode (see DESIGN.md Interfaces).
         sequence: "Ctrl+C"
-        enabled: !commands.visible
+        enabled: !window.contextMenuVisible && !commands.visible
         onActivated: window.controller.tasks.cancelCurrentTask()
     }
     Shortcut {
@@ -251,6 +282,7 @@ HnApplicationWindow {
 
             TrashView {
                 id: trashView
+                onContextRequested: (row, position) => contextMenu.show(row, position, false)
                 visible: window.controller.trashView
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -279,6 +311,7 @@ HnApplicationWindow {
 
                 DirectoryListing {
                     id: directoryListing
+                    onContextRequested: (row, position) => contextMenu.show(row, position, false)
                     objectName: "directoryListing"
                     controller: window.controller
                     Controls.SplitView.fillWidth: true

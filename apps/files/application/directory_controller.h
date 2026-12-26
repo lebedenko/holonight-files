@@ -65,7 +65,35 @@ class DirectoryController : public QObject {
   Q_PROPERTY(bool canGoUp READ canGoUp NOTIFY locationChanged)
   Q_PROPERTY(int gridColumns READ gridColumns NOTIFY gridColumnsChanged)
   Q_PROPERTY(bool finderOpen READ finderOpen WRITE setFinderOpen NOTIFY finderOpenChanged)
+  Q_PROPERTY(int contextCount READ contextCount NOTIFY contextChanged)
+  Q_PROPERTY(bool contextPreview READ contextPreview NOTIFY contextChanged)
+  Q_PROPERTY(bool hasClipboardFiles READ hasClipboardFiles NOTIFY clipboardChanged)
  public:
+  enum class ContextAction : quint8 {
+    Open,
+    QuickLook,
+    Cut,
+    Copy,
+    CopyPath,
+    Rename,
+    MoveToTrash,
+    NewFile,
+    NewFolder,
+    Paste,
+    ShowHidden,
+    ReverseSort,
+    ListView,
+    GridView,
+  };
+  Q_ENUM(ContextAction)
+  enum class ContextSource : quint8 { Entry, Background, Keyboard };
+  Q_ENUM(ContextSource)
+  Q_INVOKABLE int beginContext(ContextSource source, int row);
+  Q_INVOKABLE void cancelContext(int token);
+  Q_INVOKABLE bool invokeContextAction(int token, ContextAction action);
+  [[nodiscard]] int contextCount() const { return context_.count; }
+  [[nodiscard]] bool contextPreview() const;
+  [[nodiscard]] bool hasClipboardFiles() const { return !register_.paths.isEmpty(); }
   explicit DirectoryController(QObject* parent = nullptr);
   explicit DirectoryController(HolonightFileBrowser::ImageRuntimeOptions runtime, QObject* parent = nullptr);
   // A null capacity probe measures the real filesystem; tests pass a fake (device-actions REQ-C-006).
@@ -160,6 +188,8 @@ class DirectoryController : public QObject {
   void openRestoreCandidate(const QString& path);
 
  signals:
+  void contextChanged();
+  void clipboardChanged();
   void driveIconsChanged();
   void iconViewChanged();
   void locationChanged();
@@ -226,6 +256,15 @@ class DirectoryController : public QObject {
   VimModeController vim_;
   TaskManager tasks_;
   bool trash_view_ = false;
+  struct Context {
+    int token = 0;
+    int count = -1;
+    QString directory;
+    QByteArray target;
+    QList<QByteArray> selection;
+  } context_;
+  int next_context_ = 0;
+  void invalidateContext();
   ClipboardRegister register_;
 
   // Last published values for derived properties with multiple independent inputs.

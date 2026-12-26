@@ -43,6 +43,8 @@ class VimModeController : public QObject {
  public:
   enum class Mode : quint8 { Normal, Visual, Search, Insert, Mark };
   Q_ENUM(Mode)
+  enum class CreationIntent : quint8 { Automatic, File, Folder };
+  Q_ENUM(CreationIntent)
   enum class InsertKind : quint8 { Prepend, Append, CreateBelow, CreateAbove };
   Q_ENUM(InsertKind)
   enum class InsertCommitAction : quint8 { None, Touch, Rename, CreateDirectory, CreateFile };
@@ -92,7 +94,8 @@ class VimModeController : public QObject {
   [[nodiscard]] bool insertValid() const { return insert_validation_.valid; }
   [[nodiscard]] QString insertErrorMessage() const { return insert_validation_.error_message; }
   [[nodiscard]] bool insertCreatesDirectory() const { return insert_validation_.creates_directory; }
-  Q_INVOKABLE void enterInsert(InsertKind kind, int row, const QString& directoryPath, const QString& existingName);
+  Q_INVOKABLE void enterInsert(InsertKind kind, int row, const QString& directoryPath, const QString& existingName,
+                               CreationIntent intent = CreationIntent::Automatic);
   Q_INVOKABLE void setInsertText(const QString& text);
   // Returns the filesystem action DirectoryController must now perform, or
   // InsertCommitAction::None when validation still fails (mode stays Insert; REQ-F-037/038).
@@ -123,6 +126,8 @@ class VimModeController : public QObject {
 
  private:
   void resetInsertState();
+  void validateInsert();
+  CreationIntent intent_ = CreationIntent::Automatic;
 
   Mode mode_ = Mode::Normal;
 

@@ -1128,3 +1128,88 @@ TEST(CommandPalette, WindowActionsAndBlockedContexts) {
   ASSERT_TRUE(run("q"));
   EXPECT_FALSE(window->isVisible());
 }
+
+TEST(ContextMenu, KeyboardAndPointerIsolation) {
+  HistoryWindow view;
+  ASSERT_TRUE(view.start());
+  const auto active = [&] { return view.window->property("contextMenuVisible").toBool(); };
+  const auto dismiss = [&] {
+    QTest::keyClick(view.window, Qt::Key_Escape);
+    return QTest::qWaitFor([&] { return !active() && view.list->hasActiveFocus(); });
+  };
+  view.controller.selectEntry(1);
+  for (const auto key : {Qt::Key_F10, Qt::Key_Menu}) {
+    QTest::keyClick(view.window, key, key == Qt::Key_F10 ? Qt::ShiftModifier : Qt::NoModifier);
+    ASSERT_TRUE(QTest::qWaitFor(active));
+    EXPECT_EQ(view.controller.contextCount(), 1);
+    QTest::keyClick(view.window, Qt::Key_O, Qt::ControlModifier);
+    QTest::keyClick(view.window, Qt::Key_D, Qt::ShiftModifier);
+    EXPECT_EQ(view.controller.currentPath(), view.c);
+    EXPECT_FALSE(view.controller.tasks()->hasPrompt());
+    ASSERT_TRUE(dismiss());
+  }
+  auto* header = view.window->findChild<QQuickItem*>("directoryColumnHeader");
+  ASSERT_NE(header, nullptr);
+  QTest::mouseClick(view.window, Qt::RightButton, Qt::NoModifier, header->mapToScene({8, 8}).toPoint());
+  ASSERT_TRUE(QTest::qWaitFor(active));
+  EXPECT_EQ(view.controller.contextCount(), 0);
+  QTest::keyClick(view.window, Qt::Key_Down);
+  QTest::keyClick(view.window, Qt::Key_Return);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return view.controller.vim()->editingIsCreate() && !active(); }));
+  view.controller.updateInsertText("plain");
+  EXPECT_TRUE(view.controller.vim()->insertCreatesDirectory());
+  view.controller.cancelInsertEditing();
+  view.controller.setIconView(true);
+  auto* grid = view.window->findChild<QQuickItem*>("directoryGridView");
+  ASSERT_NE(grid, nullptr);
+  ASSERT_TRUE(
+      QTest::qWaitFor([&] { return grid->hasActiveFocus() && !view.controller.scanning() && grid->width() > 0; }));
+  QTest::mouseClick(view.window, Qt::RightButton, Qt::NoModifier, grid->mapToScene({1, 1}).toPoint());
+  ASSERT_TRUE(QTest::qWaitFor(active));
+  EXPECT_EQ(view.controller.contextCount(), 0);
+  QTest::mouseClick(view.window, Qt::LeftButton, Qt::NoModifier, {12, 12});
+  EXPECT_TRUE(QTest::qWaitFor([&] { return !active() && grid->hasActiveFocus(); }));
+}
+
+TEST(ContextMenu, EntryHitsAndPromptPriorityInBothProfiles) {
+  for (const bool vim : {false, true}) {
+    SCOPED_TRACE(vim);
+    QTemporaryDir config;
+    files_test::ScopedXdgConfigHome guard(config.path());
+    QDir().mkpath(config.filePath("holonight"));
+    files_test::writeFile(config, "holonight/config.toml",
+                          vim ? "[input]\nnavigation = 'vim-navigation'\n" : "[input]\nnavigation = 'standard'\n");
+    HistoryWindow view;
+    ASSERT_TRUE(view.start());
+    const auto active = [&] { return view.window->property("contextMenuVisible").toBool(); };
+    for (const bool icons : {false, true}) {
+      SCOPED_TRACE(icons);
+      view.controller.setIconView(icons);
+      auto* listing = view.window->findChild<QQuickItem*>(icons ? "directoryGridView" : "directoryListView");
+      ASSERT_NE(listing, nullptr);
+      view.controller.selectEntry(0);
+      view.controller.selectEntry(1, Qt::ControlModifier);
+      ASSERT_TRUE(QTest::qWaitFor([&] { return listing->hasActiveFocus() && listing->width() > 0; }));
+      auto* item = listing->property("currentItem").value<QQuickItem*>();
+      ASSERT_NE(item, nullptr);
+      const auto point = item->mapToScene({item->width() / 2, item->height() / 2}).toPoint();
+      QTest::mouseClick(view.window, Qt::RightButton, Qt::NoModifier, point);
+      ASSERT_TRUE(QTest::qWaitFor(active));
+      ASSERT_EQ(view.controller.contextCount(), 2);
+      QTest::mouseClick(view.window, Qt::BackButton, Qt::NoModifier, point);
+      EXPECT_EQ(view.controller.currentPath(), view.c);
+      if (active()) {
+        QTest::keyClick(view.window, Qt::Key_Escape);
+      }
+      ASSERT_TRUE(QTest::qWaitFor([&] { return !active() && listing->hasActiveFocus(); }));
+      QTest::keyClick(view.window, Qt::Key_F10, Qt::ShiftModifier);
+      ASSERT_TRUE(QTest::qWaitFor(active));
+      view.controller.tasks()->requestTrashConfirmation({QDir(view.c).filePath("1.txt")});
+      ASSERT_TRUE(QTest::qWaitFor([&] { return !active(); }));
+      EXPECT_TRUE(view.controller.tasks()->hasPrompt());
+      QTest::keyClick(view.window, Qt::Key_N);
+      ASSERT_FALSE(view.controller.tasks()->hasPrompt());
+      EXPECT_TRUE(QFile::exists(QDir(view.c).filePath("1.txt")));
+    }
+  }
+}

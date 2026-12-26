@@ -57,6 +57,17 @@ DirectoryController::DirectoryController(HoloNight::System::StorageController* s
   if (storage == nullptr) {
     storage_->setParent(devices_);
   }
+  connect(this, &DirectoryController::locationChanged, this, &DirectoryController::invalidateContext);
+  connect(this, &DirectoryController::iconViewChanged, this, &DirectoryController::invalidateContext);
+  connect(this, &DirectoryController::cursorChanged, this, &DirectoryController::invalidateContext);
+  connect(this, &DirectoryController::interactionChanged, this, &DirectoryController::invalidateContext);
+  connect(&vim_, &VimModeController::changed, this, &DirectoryController::invalidateContext);
+  connect(&navigation_.model(), &DirectoryModel::changed, this, &DirectoryController::invalidateContext);
+  connect(&preview_, &PreviewService::changed, this, [this] {
+    if (context_.count == 1) {
+      emit contextChanged();
+    }
+  });
   auto* drives = storage_->drives();
   const auto refreshIcons = [this] {
     ++drive_icon_revision_;
@@ -389,6 +400,7 @@ void DirectoryController::yankOrCut(bool cut, bool wholeVisualSelection) {
   }
   register_.paths = paths;  // REQ-F-005: silently overwrites whatever was registered before
   register_.cut = cut;
+  emit clipboardChanged();
 }
 void DirectoryController::pasteRegister() {
   if (register_.paths.isEmpty() || navigation_.currentPath().isEmpty()) {
@@ -398,6 +410,7 @@ void DirectoryController::pasteRegister() {
   const bool cut = register_.cut;
   if (cut) {
     register_.clear();  // REQ-F-008: cleared synchronously with this keypress, not on completion
+    emit clipboardChanged();
     tasks_.enqueueMove(paths, navigation_.currentPath());
   } else {
     tasks_.enqueueCopy(paths, navigation_.currentPath());
@@ -443,6 +456,7 @@ void DirectoryController::syncSelection() {
   vim_.selection()->reconcile(available, !scanning() && directoryError().isEmpty());
 }
 void DirectoryController::listingChanged() {
+  invalidateContext();
   syncSelection();
   editing_.listingChanged();
   updateCursor(true);

@@ -27,8 +27,9 @@ bool VimModeController::editingIsCreate() const {
   return insert_kind_ == InsertKind::CreateBelow || insert_kind_ == InsertKind::CreateAbove;
 }
 
-void VimModeController::enterInsert(InsertKind kind, int row, const QString& directoryPath,
-                                    const QString& existingName) {
+void VimModeController::enterInsert(InsertKind kind, int row, const QString& directoryPath, const QString& existingName,
+                                    CreationIntent intent) {
+  intent_ = intent;
   mode_ = Mode::Insert;
   insert_kind_ = kind;
   editing_row_ = row;
@@ -37,7 +38,7 @@ void VimModeController::enterInsert(InsertKind kind, int row, const QString& dir
   insert_self_name_ = create ? QString() : existingName;
   insert_text_ = create ? QString() : existingName;
   insert_cursor_position_ = (kind == InsertKind::Prepend) ? 0 : static_cast<int>(insert_text_.size());
-  insert_validation_ = validateName(insert_text_, insert_directory_path_, insert_self_name_);
+  validateInsert();
   emit changed();
 }
 
@@ -46,7 +47,7 @@ void VimModeController::setInsertText(const QString& text) {
     return;
   }
   insert_text_ = text;
-  insert_validation_ = validateName(insert_text_, insert_directory_path_, insert_self_name_);
+  validateInsert();
   emit changed();
 }
 
@@ -55,7 +56,7 @@ VimModeController::InsertCommitResult VimModeController::commitInsert() {
   if (mode_ != Mode::Insert) {
     return result;
   }
-  insert_validation_ = validateName(insert_text_, insert_directory_path_, insert_self_name_);
+  validateInsert();
   if (!insert_validation_.valid) {
     emit changed();
     return result;  // REQ-F-037/038: stay in INSERT so the user can correct it
@@ -94,7 +95,20 @@ void VimModeController::reportCommitSucceeded() {
   emit changed();
 }
 
+void VimModeController::validateInsert() {
+  insert_validation_ = validateName(insert_text_, insert_directory_path_, insert_self_name_);
+  if (!insert_validation_.valid) {
+    return;
+  }
+  if (intent_ == CreationIntent::Folder) {
+    insert_validation_.creates_directory = true;
+  } else if (intent_ == CreationIntent::File && insert_validation_.creates_directory) {
+    insert_validation_ = {.error_message = tr("A file name cannot end with a slash")};
+  }
+}
+
 void VimModeController::resetInsertState() {
+  intent_ = CreationIntent::Automatic;
   editing_row_ = -1;
   insert_text_.clear();
   insert_cursor_position_ = 0;

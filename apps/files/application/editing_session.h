@@ -18,7 +18,8 @@ class EditingSession {
   void beginSearch();
   void presentationChanged();
   void beginRename(VimModeController::InsertKind kind);
-  void beginCreate(VimModeController::InsertKind kind);
+  void beginCreate(VimModeController::InsertKind kind,
+                   VimModeController::CreationIntent intent = VimModeController::CreationIntent::Automatic);
   void removeActivePlaceholderIfAny();
   void updateInsertText(const QString& text);
   void commitInsertEditing();

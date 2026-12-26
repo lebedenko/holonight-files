@@ -12,6 +12,31 @@ Item {
     objectName: "trashView"
     required property TaskManager tasks
     readonly property bool ready: !tasks.busy && !tasks.hasPrompt && !tasks.trashScanning
+    signal contextRequested(int row, point position)
+    property alias currentRow: entries.currentIndex
+    property int revision: 0
+    readonly property bool canEmpty: ready && entries.count > 0
+    readonly property bool editingDestination: destination.visible
+    function menuAnchor(): point {
+        const item = entries.currentItem;
+        return item ? item.mapToItem(null, item.width / 2, item.height / 2) : entries.mapToItem(null, entries.width / 2, entries.height / 2);
+    }
+    function restore(): void {
+        if (ready && currentRow >= 0)
+            tasks.restoreTrash(currentRow);
+    }
+    function restoreTo(): void {
+        if (ready && currentRow >= 0)
+            chooseDestination(currentRow, tasks.trashEntries[currentRow].name, "");
+    }
+    function removeEntry(): void {
+        if (ready && currentRow >= 0)
+            tasks.deleteTrash(currentRow);
+    }
+    function empty(): void {
+        if (canEmpty)
+            tasks.emptyTrash();
+    }
     property int restoreIndex: -1
     property url chosenFolder
     property string restoreReason
@@ -32,7 +57,10 @@ Item {
     Connections {
         target: root.tasks
         function onTrashChanged(): void {
+            ++root.revision;
             entries.currentIndex = -1;
+            if (root.restoreIndex >= 0 && destination.visible)
+                destination.reject();
         }
         function onRestoreAlternativeRequested(name: string, reason: string): void {
             if (root.visible)
@@ -66,8 +94,8 @@ Item {
             Controls.Button {
                 text: qsTr("Empty Trash")
                 objectName: "emptyTrashButton"
-                enabled: root.ready && entries.count > 0
-                onClicked: root.tasks.emptyTrash()
+                enabled: root.canEmpty
+                onClicked: root.empty()
             }
         }
 
@@ -83,6 +111,14 @@ Item {
             activeFocusOnTab: true
             model: root.tasks.trashEntries
             currentIndex: -1
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: eventPoint => {
+                    const scene = eventPoint.scenePosition;
+                    const content = entries.contentItem.mapFromItem(null, scene);
+                    root.contextRequested(entries.indexAt(content.x, content.y), scene);
+                }
+            }
             Controls.ScrollBar.vertical: Controls.ScrollBar {}
             delegate: HnListDelegate {
                 required property var modelData
@@ -125,16 +161,16 @@ Item {
             Controls.Button {
                 text: qsTr("Restore")
                 objectName: "restoreTrashButton"
-                onClicked: root.tasks.restoreTrash(entries.currentIndex)
+                onClicked: root.restore()
             }
             Controls.Button {
                 text: qsTr("Restore To…")
-                onClicked: root.chooseDestination(entries.currentIndex, root.tasks.trashEntries[entries.currentIndex].name, "")
+                onClicked: root.restoreTo()
             }
             Controls.Button {
                 text: qsTr("Delete Permanently")
                 objectName: "deleteTrashButton"
-                onClicked: root.tasks.deleteTrash(entries.currentIndex)
+                onClicked: root.removeEntry()
             }
         }
     }

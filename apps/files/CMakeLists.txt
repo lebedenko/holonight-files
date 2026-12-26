@@ -10,6 +10,7 @@ add_library(files-private STATIC
   presentation/sidebar_navigator.cpp
   presentation/sidebar_navigator.h
   application/directory_controller.cpp
+  application/context_actions.cpp
   application/directory_controller.h
   application/editing_session.cpp
   application/editing_session.h
@@ -90,6 +91,7 @@ function(add_files_application target)
   foreach(file
     qml/Main.qml
     qml/FilesCommands.qml
+    qml/FilesContextMenu.qml
     qml/TrashView.qml
     qml/PathFinderPopup.qml
     qml/AppHeaderBar.qml

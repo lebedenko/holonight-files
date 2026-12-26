@@ -10,6 +10,33 @@ Item {
     id: root
     required property DirectoryController controller
     property int previousMode: VimModeController.Normal
+    signal contextRequested(int row, point position)
+    readonly property bool dragging: dragProxy.Drag.active || dropArea.hovering || rectangleSelection.selecting
+    function menuAnchor(): point {
+        const item = listView.currentItem;
+        if (item) {
+            const pos = item.mapToItem(listView, item.width / 2, item.height / 2);
+            if (pos.y >= 0 && pos.y < listView.height)
+                return listView.mapToItem(null, pos);
+        }
+        return listView.mapToItem(null, listView.width / 2, listView.height / 2);
+    }
+    function hitRow(x: real, y: real): int {
+        const localX = x % listView.cellWidth;
+        const localY = y % listView.cellHeight;
+        if (localX < 4 || localX >= listView.cellWidth - 4 || localY < 4 || localY >= listView.cellHeight - 4)
+            return -1;
+        return listView.indexAt(x, y);
+    }
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        enabled: !root.dragging && root.controller.transfersEnabled
+        onTapped: eventPoint => {
+            const point = listView.mapFromItem(root, eventPoint.position);
+            const row = point.y < 0 || point.y >= listView.height ? -1 : root.hitRow(point.x + listView.contentX, point.y + listView.contentY);
+            root.contextRequested(row, root.mapToItem(null, eventPoint.position));
+        }
+    }
     ListingKeys {
         id: listingKeys
         controller: root.controller
@@ -66,7 +93,7 @@ Item {
                 if (root.previousMode !== mode && (mode === VimModeController.Normal || mode === VimModeController.Mark || mode === VimModeController.Visual)) {
                     listView.forceActiveFocus();
                     Qt.callLater(() => {
-                        if (root.controller.vim.currentMode === VimModeController.Normal || root.controller.vim.currentMode === VimModeController.Mark || root.controller.vim.currentMode === VimModeController.Visual)
+                        if (root.controller.contextCount < 0 && (root.controller.vim.currentMode === VimModeController.Normal || root.controller.vim.currentMode === VimModeController.Mark || root.controller.vim.currentMode === VimModeController.Visual))
                             listView.forceActiveFocus();
                     });
                 }
@@ -99,10 +126,7 @@ Item {
             onPressed: mouse => {
                 const x = mouse.x + listView.contentX;
                 const y = mouse.y + listView.contentY;
-                const row = listView.indexAt(x, y);
-                const localX = x % listView.cellWidth;
-                const localY = y % listView.cellHeight;
-                if (row >= 0 && localX >= 4 && localX < listView.cellWidth - 4 && localY >= 4 && localY < listView.cellHeight - 4) {
+                if (root.hitRow(x, y) >= 0) {
                     mouse.accepted = false;
                     return;
                 }

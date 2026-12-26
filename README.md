@@ -182,6 +182,25 @@ files, `:fullscreen` to toggle fullscreen, or `:q` to close the window.
 Ctrl+C copies selected query text. Press Escape to dismiss before using
 Ctrl+C to cancel a running file operation.
 
+Right-click in List or Grid, or press **Shift+F10** or the **Menu** key
+while browsing. The keyboard uses the selection, then the focused entry,
+then the directory background. Escape or a click outside closes the menu.
+
+- Right-click a selected entry to keep the selection, or another entry to
+  target it alone. **Cut**, **Copy** and **Move to Trash** work on the whole
+  set. Single entries also offer **Open**, **Copy Path**, **Rename** and,
+  for supported files, **Quick Look**.
+- Right-click empty space, the List header background or a Grid gap to clear
+  the selection. Choose **New Folder** or **New File** and type the name
+  inline. New Folder needs no trailing slash. Keyboard creation keeps its
+  usual syntax. This menu also toggles hidden files, reverses name sorting
+  and switches between List and Grid.
+- To move items, choose **Cut**, open the destination, then choose **Paste**
+  on its background. Paste always uses the displayed folder.
+- In Trash, right-click an entry for **Restore**, **Restore To…** or
+  **Delete Permanently**. Right-click the background for **Empty Trash**.
+  Destructive actions still require confirmation.
+
 Stage 4 ("File operations") adds asynchronous, cancellable copy/move/trash over a
 single clipboard register: `yy`/`dd` (NORMAL, doubled key) yank/cut the entry under
 the cursor; `y`/`d` (VISUAL, single key) act on the whole selection and return to
@@ -206,7 +225,8 @@ bytes, or enter a new Unicode name. **Delete Permanently**
 and **Empty Trash** require confirmation and apply only to items already in Trash.
 The status bar shows progress and per-item failures. See the
 [Trash guide](docs/sdd/trash/README.md) for recovery behavior.
-See [docs/BACKLOG.md](docs/BACKLOG.md) for the planned stages and
+See the [release roadmap](docs/ROADMAP.md) for upcoming milestones,
+[the backlog](docs/BACKLOG.md) for earlier stages and
 [docs/mockups/moc1.png](docs/mockups/moc1.png) for visual direction.
 
 The listing prioritizes filenames when space is limited, hiding Modified and then

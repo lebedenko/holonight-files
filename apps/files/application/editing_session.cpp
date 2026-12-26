@@ -43,7 +43,7 @@ void EditingSession::beginRename(VimModeController::InsertKind kind) {
   controller_.vim()->enterInsert(kind, navigation_.cursorIndex(), navigation_.currentPath(),
                                  navigation_.entryNameAt(navigation_.cursorIndex()));
 }
-void EditingSession::beginCreate(VimModeController::InsertKind kind) {
+void EditingSession::beginCreate(VimModeController::InsertKind kind, VimModeController::CreationIntent intent) {
   navigation_.cancelPendingRestore();
   navigation_.listing().setEditing(true);
   navigation_.model().suspendUpdates();
@@ -62,7 +62,7 @@ void EditingSession::beginCreate(VimModeController::InsertKind kind) {
   active_placeholder_source_row_ = placeholderSourceRow;
   const int visualRow = navigation_.listing().mapFromSource(navigation_.model().index(placeholderSourceRow)).row();
   navigation_.setCursorRow(visualRow);
-  controller_.vim()->enterInsert(kind, visualRow, navigation_.currentPath(), {});
+  controller_.vim()->enterInsert(kind, visualRow, navigation_.currentPath(), {}, intent);
 }
 void EditingSession::removeActivePlaceholderIfAny() {
   if (active_placeholder_source_row_ < 0) {

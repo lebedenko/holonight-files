@@ -456,3 +456,162 @@ TEST(DirectoryControllerFileOps, MarkMovementAndEscapeDoNotRouteSpaceToQuickLook
   EXPECT_EQ(controller.selection()->selectedCount(), 0);
   EXPECT_EQ(controller.vim()->currentMode(), VimModeController::Mode::Normal);
 }
+
+TEST(ContextMenu, SelectionAndStaleRequests) {
+  using Source = DirectoryController::ContextSource;
+  using Action = DirectoryController::ContextAction;
+  QTemporaryDir src(fixturePattern("context-source"));
+  QTemporaryDir dst(fixturePattern("context-target"));
+  for (const auto* name : {"a", "b", "c"}) {
+    writeFile(src, name);
+  }
+  DirectoryController controller;
+  controller.open(src.path());
+  ASSERT_TRUE(settled(controller));
+  controller.selectEntry(0);
+  controller.vim()->enterVisual(0);
+  controller.handleKey("ArrowDown");
+  const auto selection = controller.selection()->selected();
+  ASSERT_EQ(selection.size(), 2);
+  const int token = controller.beginContext(Source::Entry, 0);
+  ASSERT_NE(token, 0);
+  EXPECT_EQ(controller.selection()->selected(), selection);
+  EXPECT_EQ(controller.contextCount(), 2);
+  EXPECT_TRUE(controller.invokeContextAction(token, Action::Copy));
+  EXPECT_FALSE(controller.invokeContextAction(token, Action::MoveToTrash));
+  controller.open(dst.path());
+  ASSERT_TRUE(settled(controller));
+  EXPECT_TRUE(controller.invokeContextAction(controller.beginContext(Source::Keyboard, -1), Action::Paste));
+  ASSERT_TRUE(taskIdle(controller));
+  EXPECT_TRUE(QFile::exists(dst.filePath("a")));
+  EXPECT_TRUE(QFile::exists(dst.filePath("b")));
+  EXPECT_FALSE(QFile::exists(dst.filePath("c")));
+  controller.open(src.path());
+  ASSERT_TRUE(settled(controller));
+  controller.selectEntry(0);
+  controller.handleKey("Ctrl+V");
+  controller.handleKey("ArrowDown");
+  const int marked = controller.beginContext(Source::Keyboard, -1);
+  ASSERT_EQ(controller.cursorRow(), 0);
+  EXPECT_EQ(controller.contextCount(), 1);
+  const int unselected = controller.beginContext(Source::Entry, 2);
+  EXPECT_EQ(controller.cursorRow(), 2);
+  EXPECT_EQ(controller.vim()->selectedCount(), 0);
+  EXPECT_FALSE(controller.invokeContextAction(marked, Action::Rename));
+  controller.selectEntry(1);
+  EXPECT_FALSE(controller.invokeContextAction(unselected, Action::MoveToTrash));
+  const int old = controller.beginContext(Source::Entry, 2);
+  controller.open(dst.path());
+  ASSERT_TRUE(settled(controller));
+  EXPECT_FALSE(controller.invokeContextAction(old, Action::MoveToTrash));
+  EXPECT_FALSE(controller.tasks()->hasPrompt());
+}
+
+TEST(ContextMenu, CreationIntentRenameAndConfirmations) {
+  using Source = DirectoryController::ContextSource;
+  using Action = DirectoryController::ContextAction;
+  QTemporaryDir dir(fixturePattern("context-edit"));
+  DirectoryController controller;
+  controller.open(dir.path());
+  ASSERT_TRUE(settled(controller));
+  const auto background = [&](Action action) {
+    return controller.invokeContextAction(controller.beginContext(Source::Background, -1), action);
+  };
+  EXPECT_FALSE(background(Action::Paste));
+  ASSERT_TRUE(background(Action::NewFolder));
+  EXPECT_EQ(controller.beginContext(Source::Background, -1), 0);
+  controller.updateInsertText("folder");
+  controller.commitInsertEditing();
+  ASSERT_TRUE(QFileInfo(dir.filePath("folder")).isDir());
+  ASSERT_TRUE(settled(controller));
+  ASSERT_TRUE(background(Action::NewFile));
+  controller.updateInsertText("file/");
+  controller.commitInsertEditing();
+  EXPECT_FALSE(controller.vim()->insertValid());
+  controller.updateInsertText("file");
+  controller.commitInsertEditing();
+  ASSERT_TRUE(QFileInfo(dir.filePath("file")).isFile());
+  ASSERT_TRUE(settled(controller));
+  ASSERT_TRUE(controller.invokeContextAction(controller.beginContext(Source::Entry, 1), Action::Rename));
+  controller.updateInsertText("renamed");
+  controller.commitInsertEditing();
+  EXPECT_TRUE(QFile::exists(dir.filePath("renamed")));
+  ASSERT_TRUE(settled(controller));
+  ASSERT_TRUE(controller.invokeContextAction(controller.beginContext(Source::Entry, 1), Action::MoveToTrash));
+  EXPECT_TRUE(controller.tasks()->hasPrompt());
+  EXPECT_EQ(controller.beginContext(Source::Entry, 1), 0);
+  controller.handleKey("n");
+  EXPECT_TRUE(QFile::exists(dir.filePath("renamed")));
+  controller.handleKey("o");
+  controller.updateInsertText("keyboard/");
+  controller.commitInsertEditing();
+  EXPECT_TRUE(QFileInfo(dir.filePath("keyboard")).isDir());
+}
+
+TEST(ContextMenu, NativeCutAndPasteUseDisplayedDirectory) {
+  using Source = DirectoryController::ContextSource;
+  using Action = DirectoryController::ContextAction;
+  QTemporaryDir src(fixturePattern("context-native"));
+  QTemporaryDir dst(fixturePattern("context-paste"));
+  ASSERT_TRUE(QDir(dst.path()).mkdir("child"));
+  const QByteArray name = QByteArray("opaque-") + static_cast<char>(0xff);
+  const auto from = QFile::encodeName(src.path()) + '/' + name;
+  const auto destination = QFile::encodeName(dst.path()) + '/' + name;
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg)
+  const int descriptor = ::open(from.constData(), O_CREAT | O_WRONLY | O_EXCL, 0600);
+  ASSERT_GE(descriptor, 0);
+  ASSERT_EQ(::close(descriptor), 0);
+  const auto alias = writeFile(src, QFile::decodeName(name));
+  ASSERT_FALSE(alias.isEmpty());
+  DirectoryController controller;
+  controller.open(src.path());
+  ASSERT_TRUE(settled(controller));
+  const auto native = controller.listing()->index(0, 0).data(DirectoryModel::NativePathRole).toByteArray();
+  const int row = native == from ? 0 : 1;
+  ASSERT_TRUE(controller.invokeContextAction(controller.beginContext(Source::Entry, row), Action::Cut));
+  ASSERT_TRUE(controller.hasClipboardFiles());
+  controller.open(dst.path());
+  ASSERT_TRUE(settled(controller));
+  ASSERT_EQ(controller.listing()->index(0, 0).data(DirectoryModel::NameRole).toString(), "child");
+  ASSERT_TRUE(controller.invokeContextAction(controller.beginContext(Source::Background, -1), Action::Paste));
+  EXPECT_FALSE(controller.hasClipboardFiles());
+  ASSERT_TRUE(taskIdle(controller));
+  EXPECT_EQ(::access(destination.constData(), F_OK), 0);
+  EXPECT_NE(::access(from.constData(), F_OK), 0);
+  EXPECT_TRUE(QFile::exists(alias));
+}
+
+TEST(ContextMenu, FolderSettingsAndRefresh) {
+  using Source = DirectoryController::ContextSource;
+  using Action = DirectoryController::ContextAction;
+  QTemporaryDir dir(fixturePattern("context-settings"));
+  ASSERT_TRUE(QDir(dir.path()).mkdir("folder"));
+  writeFile(dir, ".hidden");
+  DirectoryController controller;
+  controller.open(dir.path());
+  ASSERT_TRUE(settled(controller));
+  const auto background = [&](Action action) {
+    return controller.invokeContextAction(controller.beginContext(Source::Background, -1), action);
+  };
+  const int folder = controller.beginContext(Source::Entry, 0);
+  EXPECT_FALSE(controller.contextPreview());
+  EXPECT_FALSE(controller.invokeContextAction(folder, Action::QuickLook));
+  const int stale = controller.beginContext(Source::Entry, 0);
+  writeFile(dir, "new");
+  ASSERT_TRUE(QTest::qWaitFor([&] { return controller.visibleEntryCount() == 2; }));
+  EXPECT_FALSE(controller.invokeContextAction(stale, Action::Rename));
+  ASSERT_TRUE(background(Action::ShowHidden));
+  EXPECT_EQ(controller.visibleEntryCount(), 3);
+  const bool descending = controller.listing()->sortDescending();
+  ASSERT_TRUE(background(Action::ReverseSort));
+  EXPECT_NE(controller.listing()->sortDescending(), descending);
+  ASSERT_TRUE(background(Action::ReverseSort));
+  ASSERT_TRUE(controller.listing()->index(0, 0).data(DirectoryModel::IsDirRole).toBool());
+  ASSERT_TRUE(background(Action::GridView));
+  EXPECT_TRUE(controller.iconView());
+  ASSERT_TRUE(background(Action::ListView));
+  EXPECT_FALSE(controller.iconView());
+  ASSERT_TRUE(controller.invokeContextAction(controller.beginContext(Source::Entry, 0), Action::Open));
+  ASSERT_TRUE(settled(controller));
+  EXPECT_EQ(controller.currentPath(), dir.filePath("folder"));
+}

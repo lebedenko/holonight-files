@@ -1,5 +1,8 @@
 # Backlog
 
+The [release roadmap](ROADMAP.md) defines upcoming milestones and their status.
+The earlier stage numbers and verification records below retain their original meaning.
+
 ## Local CI rehearsal
 
 [Local CI rehearsal](sdd/local-ci/README.md) preserves all push validation lanes

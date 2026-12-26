@@ -1210,7 +1210,7 @@ TEST(PlacesWindow, DriveKeyboardCursorRecoversWithoutRepeatingRemoval) {
             evaluateIn(columns, "HnMetrics.internalSpacing(HnControlSize.Normal)").toReal());
   auto* partitionButton = view.part("b", "deviceRemoveButton");
   auto* driveButton = view.part("drive", "deviceRemoveButton");
-  const auto artwork = "icon.name || icon.source.toString()";
+  const auto* const artwork = "icon.name || icon.source.toString()";
   EXPECT_TRUE(evaluateIn(driveButton, artwork).toString().contains("eject"));
   EXPECT_EQ(evaluateIn(partitionButton, artwork), evaluateIn(driveButton, artwork));
   for (const auto* label : {"Accessible.name", "Controls.ToolTip.text"}) {
@@ -1259,4 +1259,84 @@ TEST(PlacesWindow, DriveEjectClickIsIndependentOfExpansion) {
   ASSERT_TRUE(QTest::qWaitFor([&] { return !view.storage_backend.calls.isEmpty(); }));
   EXPECT_EQ(view.storage_backend.calls.first().operation, StorageOperation::PowerOff);
   EXPECT_EQ(view.controller.sidebarDevices()->rowCount(), 3);
+}
+
+TEST(ContextMenu, TrashRefreshAndRestore) {
+  const SeededUserDirs seeded(0);
+  PlacesWindow view;
+  ASSERT_TRUE(view.start());
+  const auto source = view.dir.filePath("file.txt");
+  ASSERT_TRUE(TrashService::trashEntry(source, std::make_shared<std::atomic_bool>(false)).complete());
+  view.controller.open("trash:/");
+  auto* tasks = view.controller.tasks();
+  auto* list = view.window->findChild<QQuickItem*>("trashEntries");
+  ASSERT_NE(list, nullptr);
+  const auto active = [&] { return view.window->property("contextMenuVisible").toBool(); };
+  const auto selectFixture = [&] {
+    if (!QTest::qWaitFor([&] { return !tasks->trashScanning() && !tasks->busy(); })) {
+      return false;
+    }
+    const auto entries = tasks->trashEntries();
+    for (qsizetype row = 0; row < entries.size(); ++row) {
+      if (entries.at(row).toMap().value("location").toString() == view.dir.path()) {
+        list->setProperty("currentIndex", static_cast<int>(row));
+        list->forceActiveFocus();
+        return true;
+      }
+    }
+    return false;
+  };
+  ASSERT_TRUE(selectFixture());
+  QTest::keyClick(view.window, Qt::Key_Menu);
+  ASSERT_TRUE(QTest::qWaitFor(active));
+  tasks->scanTrash();
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !active(); }));
+  ASSERT_TRUE(selectFixture());
+  QTest::keyClick(view.window, Qt::Key_F10, Qt::ShiftModifier);
+  ASSERT_TRUE(QTest::qWaitFor(active));
+  for (int step = 0; step < 3; ++step) {
+    QTest::keyClick(view.window, Qt::Key_Down);
+  }
+  QTest::keyClick(view.window, Qt::Key_Return);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return tasks->hasPrompt(); }));
+  ASSERT_EQ(tasks->promptKind(), TaskManager::PromptKind::PermanentDeleteConfirm);
+  tasks->respondToTrashConfirm(false, tasks->promptId());
+  EXPECT_FALSE(QFile::exists(source));
+  ASSERT_TRUE(selectFixture());
+  QTest::keyClick(view.window, Qt::Key_Menu);
+  ASSERT_TRUE(QTest::qWaitFor(active));
+  QTest::keyClick(view.window, Qt::Key_Down);
+  QTest::keyClick(view.window, Qt::Key_Return);
+  EXPECT_TRUE(QTest::qWaitFor([&] { return !tasks->busy() && QFile::exists(source); }));
+}
+
+TEST(ContextMenu, ScrolledTrashTargetsClickedRowAtPointer) {
+  const SeededUserDirs seeded(0);
+  PlacesWindow view;
+  ASSERT_TRUE(view.start());
+  const auto cancel = std::make_shared<std::atomic_bool>(false);
+  for (int index = 0; index < 24; ++index) {
+    const auto path = files_test::writeFile(view.dir, QStringLiteral("entry-%1").arg(index));
+    ASSERT_TRUE(TrashService::trashEntry(path, cancel).complete());
+  }
+  view.controller.open("trash:/");
+  auto* list = view.window->findChild<QQuickItem*>("trashEntries");
+  auto* menu = view.window->findChild<QObject*>("trashEntryContextMenu");
+  ASSERT_NE(list, nullptr);
+  ASSERT_NE(menu, nullptr);
+  ASSERT_TRUE(
+      QTest::qWaitFor([&] { return !view.controller.tasks()->trashScanning() && itemAtIndex(list, 0) != nullptr; }));
+  const auto height = itemAtIndex(list, 0)->height();
+  ASSERT_GT(height, 0);
+  const int row = 13;
+  list->setProperty("contentY", height * row);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return itemAtIndex(list, row) != nullptr; }));
+  const auto point = itemAtIndex(list, row)->mapToScene({100, height / 2}).toPoint();
+  ASSERT_TRUE(list->contains(list->mapFromScene(point)));
+  QTest::mouseClick(view.window, Qt::RightButton, Qt::NoModifier, point);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return view.window->property("contextMenuVisible").toBool(); }));
+  EXPECT_EQ(list->property("currentIndex").toInt(), row);
+  ASSERT_TRUE(menu->property("visible").toBool());
+  EXPECT_NEAR(menu->property("x").toReal(), point.x(), 1);
+  EXPECT_NEAR(menu->property("y").toReal(), point.y(), 1);
 }

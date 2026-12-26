@@ -8,8 +8,9 @@
 #include <QQuickWindow>
 
 namespace {
-bool paletteOwnsInput(const QQuickWindow& window, const TaskManager& tasks) {
-  return window.property("commandPaletteVisible").toBool() && !tasks.hasPrompt();
+bool popupOwnsInput(const QQuickWindow& window, const TaskManager& tasks) {
+  return !tasks.hasPrompt() &&
+         (window.property("commandPaletteVisible").toBool() || window.property("contextMenuVisible").toBool());
 }
 
 bool handleHistoryMouseEvent(DirectoryController& controller, QMouseEvent* event) {
@@ -43,8 +44,8 @@ bool WindowEventFilter::eventFilter(QObject* watched, QEvent* event) {
   if ((window == nullptr) || window->property("controller").value<DirectoryController*>() != &controller_) {
     return false;
   }
-  // The palette owns editing keys (including Ctrl+C) and blocks mouse history navigation.
-  if (paletteOwnsInput(*window, *controller_.tasks())) {
+  // Popups own editing keys and block history navigation until a task prompt takes priority.
+  if (popupOwnsInput(*window, *controller_.tasks())) {
     return false;
   }
   if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonRelease) {
