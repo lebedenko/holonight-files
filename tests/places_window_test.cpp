@@ -1208,14 +1208,15 @@ TEST(PlacesWindow, DriveKeyboardCursorRecoversWithoutRepeatingRemoval) {
   auto* columns = view.part("b", "deviceColumns");
   EXPECT_EQ(columns->x() - view.part("drive", "deviceColumns")->x(),
             evaluateIn(columns, "HnMetrics.internalSpacing(HnControlSize.Normal)").toReal());
-  EXPECT_TRUE(evaluateIn(view.part("b", "deviceRemoveButton"), "icon.name || icon.source.toString()")
-                  .toString()
-                  .contains("unmount"));
-  EXPECT_TRUE(evaluateIn(view.part("drive", "deviceRemoveButton"), "icon.name || icon.source.toString()")
-                  .toString()
-                  .contains("eject"));
-  EXPECT_EQ(evaluateIn(view.part("b", "deviceRemoveButton"), "Accessible.name"),
-            SidebarDevicesModel::tr("Unmount partition"));
+  auto* partitionButton = view.part("b", "deviceRemoveButton");
+  auto* driveButton = view.part("drive", "deviceRemoveButton");
+  const auto artwork = "icon.name || icon.source.toString()";
+  EXPECT_TRUE(evaluateIn(driveButton, artwork).toString().contains("eject"));
+  EXPECT_EQ(evaluateIn(partitionButton, artwork), evaluateIn(driveButton, artwork));
+  for (const auto* label : {"Accessible.name", "Controls.ToolTip.text"}) {
+    EXPECT_EQ(evaluateIn(partitionButton, label), SidebarDevicesModel::tr("Unmount partition"));
+    EXPECT_EQ(evaluateIn(driveButton, label), SidebarDevicesModel::tr("Safely remove drive"));
+  }
   EXPECT_TRUE(navigator->moveDown());
   EXPECT_TRUE(navigator->moveDown());
   ASSERT_TRUE(view.press(Qt::Key_X, "x"));

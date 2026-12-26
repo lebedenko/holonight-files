@@ -76,7 +76,7 @@ for this comparison. Tab into the sidebar, move with Up/Down or `j`/`k`, and act
 Enter/Space or a click; activation requires NORMAL mode without a prompt or
 Quick Look. Places and Devices share one scroll area and one keyboard cursor, which
 crosses between the sections. The scrollbar stays visible while Places and Devices overflow.
-Grouped partitions are indented. Use the unmount button on a partition or the eject button on the drive to remove the whole drive.
+Grouped partitions are indented. Hover over the eject icon to see the action. On a partition it unmounts only that partition. On the drive header it safely removes the whole drive.
 Hover over a shortened capacity caption to see both amounts. Navigation returns focus to the listing and participates in
 history. See the [places sources specification](docs/sdd/places-sources/SPEC.md)
 and the prior [Places verification](docs/sdd/places/VERIFICATION.md).

@@ -224,7 +224,7 @@ Item {
                     }
                 }
 
-                // The verb determines both the artwork and the existing removal action.
+                // The tooltip and accessible name identify the action for this row.
                 HnIconButton {
                     objectName: "deviceRemoveButton"
                     Layout.alignment: Qt.AlignVCenter
@@ -232,11 +232,9 @@ Item {
                     visible: row.removalVerb !== DevicesModel.NoVerb
                     enabled: !row.busy && root.activationEnabled
                     focusPolicy: Qt.NoFocus
-                    readonly property bool unmount: row.removalVerb === DevicesModel.Unmount
-                    readonly property string symbol: unmount ? "media-unmount-symbolic" : "media-eject-symbolic"
-                    readonly property string themeIconName: root.removalIcon(symbol, HnIconProvider.themeRevision)
+                    readonly property string themeIconName: root.removalIcon("media-eject-symbolic", HnIconProvider.themeRevision)
                     icon.name: themeIconName
-                    icon.source: themeIconName.length ? "" : unmount ? "qrc:/qt/qml/HolonightFiles/icons/unmount-fallback.svg" : "qrc:/qt/qml/HolonightFiles/icons/eject-fallback.svg"
+                    icon.source: themeIconName.length ? "" : "qrc:/qt/qml/HolonightFiles/icons/eject-fallback.svg"
                     Accessible.name: row.removalLabel
                     Controls.ToolTip.text: row.removalLabel
                     Controls.ToolTip.visible: hovered && enabled
