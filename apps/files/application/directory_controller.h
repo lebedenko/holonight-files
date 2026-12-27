@@ -66,6 +66,7 @@ class DirectoryController : public QObject {
   Q_PROPERTY(int gridColumns READ gridColumns NOTIFY gridColumnsChanged)
   Q_PROPERTY(bool finderOpen READ finderOpen WRITE setFinderOpen NOTIFY finderOpenChanged)
   Q_PROPERTY(int contextCount READ contextCount NOTIFY contextChanged)
+  Q_PROPERTY(bool contextBookmark READ contextBookmark NOTIFY contextChanged)
   Q_PROPERTY(bool contextPreview READ contextPreview NOTIFY contextChanged)
   Q_PROPERTY(bool hasClipboardFiles READ hasClipboardFiles NOTIFY clipboardChanged)
  public:
@@ -84,6 +85,7 @@ class DirectoryController : public QObject {
     ReverseSort,
     ListView,
     GridView,
+    AddBookmark,
   };
   Q_ENUM(ContextAction)
   enum class ContextSource : quint8 { Entry, Background, Keyboard };
@@ -92,6 +94,7 @@ class DirectoryController : public QObject {
   Q_INVOKABLE void cancelContext(int token);
   Q_INVOKABLE bool invokeContextAction(int token, ContextAction action);
   [[nodiscard]] int contextCount() const { return context_.count; }
+  [[nodiscard]] bool contextBookmark() const;
   [[nodiscard]] bool contextPreview() const;
   [[nodiscard]] bool hasClipboardFiles() const { return !register_.paths.isEmpty(); }
   explicit DirectoryController(QObject* parent = nullptr);

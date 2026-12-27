@@ -46,6 +46,8 @@ add_library(files-private STATIC
   operations/task_manager.h
   operations/trash_service.cpp
   operations/trash_service.h
+  places/bookmark_editor.cpp
+  places/bookmark_editor.h
   places/bookmark_store.cpp
   places/bookmark_store.h
   preview/preview_selection.cpp
@@ -81,7 +83,7 @@ target_include_directories(files-private PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
   "${CMAKE_CURRENT_SOURCE_DIR}/state"
   "${CMAKE_CURRENT_SOURCE_DIR}/places"
 )
-target_link_libraries(files-private PUBLIC Holonight::Trash HolonightQt::Appearance HolonightFileBrowser::Search HolonightFileBrowser::Storage HolonightFileBrowser::Preview HoloNightSystem::Storage Qt6::Quick Qt6::Svg HolonightImages::Images HolonightThumbnails::Thumbnails HolonightSearch::Search PRIVATE tomlplusplus::tomlplusplus)
+target_link_libraries(files-private PUBLIC HoloNight::Config Holonight::Trash HolonightQt::Appearance HolonightFileBrowser::Search HolonightFileBrowser::Storage HolonightFileBrowser::Preview HoloNightSystem::Storage Qt6::Quick Qt6::Svg HolonightImages::Images HolonightThumbnails::Thumbnails HolonightSearch::Search PRIVATE tomlplusplus::tomlplusplus)
 
 qt_extract_metatypes(files-private)
 
@@ -92,6 +94,7 @@ function(add_files_application target)
     qml/Main.qml
     qml/FilesCommands.qml
     qml/FilesContextMenu.qml
+    qml/BookmarkDialogs.qml
     qml/TrashView.qml
     qml/PathFinderPopup.qml
     qml/AppHeaderBar.qml

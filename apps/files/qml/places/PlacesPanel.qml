@@ -16,6 +16,15 @@ Item {
     readonly property real inset: HnMetrics.internalSpacing(HnControlSize.Normal)
     readonly property bool activationEnabled: root.controller.sidebarActivationEnabled
     readonly property SidebarNavigator navigator: root.controller.sidebarNavigator
+    signal bookmarkMenu(string path, point position, bool up, bool down)
+    function menuAtCursor(): void {
+        const row = placeList.itemAtIndex(root.navigator.index) as PlaceRow;
+        if (row && row.origin === PlacesModel.Bookmark)
+            row.showMenu(row.mapToItem(null, row.width / 2, row.height));
+        else
+            root.bookmarkMenu("", heading.mapToItem(null, 0, heading.height), false, false);
+    }
+
     readonly property alias list: placeList
 
     implicitHeight: placeList.y + placeList.height + root.inset
@@ -41,7 +50,12 @@ Item {
         objectName: "placesHeading"
         x: root.inset + HnMetrics.horizontalPadding(HnControlSize.Compact)
         y: root.inset
+        width: root.width - 2 * x
         rawText: qsTr("Places")
+        TapHandler {
+            acceptedButtons: Qt.RightButton
+            onTapped: eventPoint => root.bookmarkMenu("", eventPoint.scenePosition, false, false)
+        }
         role: HnTypographyRole.Caption
         color: HoloniightPalette.textMuted
     }
@@ -71,6 +85,15 @@ Item {
         required property string iconName
         required property int origin
         required property int status
+        required property bool startsBookmarks
+        function showMenu(position: point): void {
+            root.bookmarkMenu(row.path, position, !row.startsBookmarks, row.index < placeList.count - 2);
+        }
+        TapHandler {
+            acceptedButtons: Qt.RightButton
+            enabled: row.origin === PlacesModel.Bookmark
+            onTapped: eventPoint => row.showMenu(eventPoint.scenePosition)
+        }
         width: placeList.width
         // Keep the extra space outside the visible button and its keyboard ring.
         readonly property real extraGap: root.gapBefore(row.index)

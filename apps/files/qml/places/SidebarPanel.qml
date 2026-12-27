@@ -14,6 +14,12 @@ Flickable {
     required property DirectoryController controller
     readonly property SidebarNavigator navigator: root.controller.sidebarNavigator
 
+    signal bookmarkMenu(string path, point position, bool up, bool down)
+    function menuAtCursor(): void {
+        if (root.navigator.section !== SidebarNavigator.Devices)
+            places.menuAtCursor();
+    }
+
     clip: true
     contentWidth: width
     contentHeight: column.implicitHeight
@@ -128,6 +134,7 @@ Flickable {
         PlacesPanel {
             id: places
             objectName: "placesPanel"
+            onBookmarkMenu: (path, position, up, down) => root.bookmarkMenu(path, position, up, down)
             width: column.width
             controller: root.controller
             keyboardFocus: root.activeFocus

@@ -2,12 +2,15 @@
 
 #include "settings/toml_document.h"
 
+#include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 
 #include <algorithm>
 
 namespace BookmarkStore {
+namespace Config = HoloNight::Config;
 namespace {
 
 constexpr auto kVersionKey = "version";
@@ -16,9 +19,14 @@ constexpr auto kPathKey = "path";
 constexpr auto kNameKey = "name";
 constexpr int kVersion = 1;
 
+}  // namespace
+
 // "~/..." (home-relative) or "/..." (absolute) only (REQ-F-009); anything else (relative, $VAR,
 // bare "~") is rejected and reported by the caller.
 QString resolvePath(const QString& raw) {
+  if (raw.contains(QChar::Null) || QFile::decodeName(QFile::encodeName(raw)) != raw) {
+    return {};
+  }
   if (raw.startsWith(QLatin1String("~/"))) {
     return QDir::cleanPath(QDir::homePath() + raw.mid(1));
   }
@@ -28,10 +36,13 @@ QString resolvePath(const QString& raw) {
   return {};
 }
 
-}  // namespace
-
-std::vector<Bookmark> read(const QString& path, WarningSink& warnings) {
-  const auto parsed = TomlDocument::parseFile(path);
+namespace {
+class Messages final : public WarningSink {
+ public:
+  QStringList lines;
+  void warn(const QString& message) override { lines.append(message); }
+};
+std::vector<Bookmark> parse(const QString& path, const TomlDocument::ParseResult& parsed, WarningSink& warnings) {
   if (!parsed.file_exists) {
     return {};  // REQ-F-011: silent, no file created
   }
@@ -87,9 +98,99 @@ std::vector<Bookmark> read(const QString& path, WarningSink& warnings) {
       }
       warnings.warn(QStringLiteral("%1: line %2: unknown key \"%3\" in bookmark").arg(path).arg(line).arg(key));
     }
-    result.push_back({.name = name, .path = resolved});  // REQ-F-015
+    result.push_back({
+        .entry = static_cast<std::size_t>(i),
+        .spelling = pathValue.string_value,
+        .custom_name = nameValue.string_value,
+        .name = name,
+        .path = resolved,
+    });  // REQ-F-015
   }
   return result;
 }
 
+bool validVersion(const Config::DocumentSnapshot& document) {
+  return !document.revision.exists || document.value({"version"}) == Config::Value{std::int64_t{1}};
+}
+}  // namespace
+
+std::vector<Bookmark> read(const QString& path, WarningSink& warnings) {
+  return parse(path, TomlDocument::parseFile(path), warnings);
+}
+
+State decode(Config::DocumentSnapshot document) {
+  State state;
+  state.document = std::move(document);
+  if (!state.document.revision.exists) {
+    state.valid = true;
+    return state;
+  }
+  auto parsed = TomlDocument::parse(QByteArray::fromStdString(state.document.revision.bytes));
+  Messages messages;
+  state.entries = parse(QString::fromStdString(state.document.path.string()), parsed, messages);
+  state.warnings = std::move(messages.lines);
+  const auto version = parsed.document.value({}, QStringLiteral("version"));
+  state.valid = parsed.diagnostics.empty() && version.type == TomlValue::Type::Integer && version.int_value == kVersion;
+  if (!state.valid) {
+    state.problem = state.warnings.value(0);
+  } else if (state.document.revision.bytes.size() > 65536) {
+    state.problem =
+        QCoreApplication::translate("BookmarkStore", "Bookmarks are read-only because places.toml exceeds 64 KiB.");
+  } else if (!Config::tableEntries(state.document, {"bookmarks"}) ||
+             std::ranges::contains(parsed.document.sections(), QStringLiteral("bookmarks"))) {
+    state.valid = false;
+    state.problem = QCoreApplication::translate(
+        "BookmarkStore", "Expected an array of tables in places.toml. Fix bookmarks before saving.");
+  }
+  state.count = static_cast<std::size_t>(parsed.document.arrayOfTablesSize(QStringLiteral("bookmarks")));
+  return state;
+}
+
+State load(const QString& path) {
+  auto result = Config::readDocument(path.toStdString());
+  if (result) {
+    return decode(std::move(*result.value));
+  }
+  if (result.diagnostics.front().code == Config::ErrorCode::TooLarge) {
+    QFile file(path);
+    if (file.open(QIODevice::ReadOnly)) {
+      const auto bytes = file.readAll();
+      if (file.error() == QFileDevice::NoError && bytes.size() > 65536) {
+        Config::DocumentSnapshot large;
+        large.path = path.toStdString();
+        large.revision = {.exists = true, .bytes = bytes.toStdString()};
+        return decode(std::move(large));
+      }
+    }
+  }
+  State state;
+  const auto& error = result.diagnostics.front();
+  state.problem = QStringLiteral("%1: line %2: %3")
+                      .arg(path)
+                      .arg(error.position.value_or(Config::SourcePosition{}).line)
+                      .arg(QString::fromStdString(error.message));
+  state.warnings.append(state.problem);
+  return state;
+}
+
+Config::SaveResult save(const QString& path, const Config::TableEdit& edit) {
+  Config::DocumentSchema schema;
+  schema.validate_domain = [](const Config::DocumentSnapshot& document) {
+    std::vector<Config::Diagnostic> errors;
+    if (!validVersion(document) || !Config::tableEntries(document, {"bookmarks"})) {
+      Config::Diagnostic diagnostic;
+      diagnostic.message = "Invalid places.toml version or bookmark collection";
+      errors.push_back(diagnostic);
+    }
+    return errors;
+  };
+  Config::EditBatch scalars;
+  const auto& base = edit.reviewed ? *edit.reviewed : edit.baseline;
+  // A version-only document can disappear during the first addition. The
+  // scalar edit converges without touching an existing version assignment.
+  if (!base.value(edit.key)) {
+    scalars.push_back({.key = {"version"}, .baseline = std::nullopt, .pending = std::int64_t{1}});
+  }
+  return Config::saveTables(path.toStdString(), edit, scalars, schema);
+}
 }  // namespace BookmarkStore

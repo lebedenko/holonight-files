@@ -35,6 +35,13 @@ struct DirectoryProxyModelRegistration {
   QML_UNCREATABLE("Created by the application")
 };
 
+struct BookmarkEditorRegistration {
+  Q_GADGET
+  QML_FOREIGN(BookmarkEditor)
+  QML_NAMED_ELEMENT(BookmarkEditor)
+  QML_UNCREATABLE("Owned by PlacesModel")
+};
+
 struct PlacesModelRegistration {
   Q_GADGET
   QML_FOREIGN(PlacesModel)

@@ -13,13 +13,33 @@ Item {
     property int token: 0
     property int trashRevision: -1
     property int trashRow: -1
-    readonly property bool active: entry.visible || multiple.visible || background.visible || trashEntry.visible || trashBackground.visible
+    property bool sidebar: false
+    property string bookmarkPath
+    property int bookmarkGeneration
+    property bool canMoveUp
+    property bool canMoveDown
+    readonly property BookmarkEditor editor: controller.places.bookmarks
+    readonly property bool active: addMenu.visible || bookmarkMenu.visible || entry.visible || multiple.visible || background.visible || trashEntry.visible || trashBackground.visible
     readonly property bool rangeSelection: controller.vim.currentMode === VimModeController.Visual || controller.vim.currentMode === VimModeController.Mark
     signal dismissed
+
+    function showBookmark(path: string, position: point, up: bool, down: bool): void {
+        if (!allowed || active || !controller.sidebarActivationEnabled || editor.busy)
+            return;
+        sidebar = true;
+        bookmarkPath = path;
+        bookmarkGeneration = editor.generation;
+        canMoveUp = up;
+        canMoveDown = down;
+        const menu = path ? bookmarkMenu : addMenu;
+        menu.popup(root.mapFromItem(null, position));
+        menu.currentIndex = -1;
+    }
 
     function show(row: int, position: point, keyboard: bool): void {
         if (!allowed || active)
             return;
+        sidebar = false;
         if (controller.trashView) {
             trashRow = keyboard ? trash.currentRow : row;
             trash.currentRow = trashRow;
@@ -36,6 +56,8 @@ Item {
     }
 
     function dismissAll(): void {
+        bookmarkMenu.dismiss();
+        addMenu.dismiss();
         entry.dismiss();
         multiple.dismiss();
         background.dismiss();
@@ -46,6 +68,13 @@ Item {
     onAllowedChanged: if (!allowed && active)
         dismissAll()
 
+    Connections {
+        target: root.editor
+        function onChanged(): void {
+            if (root.sidebar && root.bookmarkGeneration !== root.editor.generation)
+                root.dismissAll();
+        }
+    }
     Connections {
         target: root.controller
         function onContextChanged(): void {
@@ -99,6 +128,48 @@ Item {
         onTriggered: if (root.allowed)
             root.controller.invokeContextAction(root.token, command)
     }
+    component BookmarkItem: Controls.MenuItem {
+        required property int operation
+        Accessible.name: text
+        onTriggered: if (root.allowed && root.controller.sidebarActivationEnabled)
+            root.editor.begin(root.bookmarkGeneration, root.bookmarkPath, operation, root.controller.trashView ? "" : root.controller.currentPath)
+    }
+    PopupMenu {
+        id: addMenu
+        objectName: "placesContextMenu"
+        BookmarkItem {
+            text: qsTr("Add Bookmark…")
+            operation: BookmarkEditor.Add
+        }
+    }
+    PopupMenu {
+        id: bookmarkMenu
+        objectName: "bookmarkContextMenu"
+        BookmarkItem {
+            text: qsTr("Rename…")
+            operation: BookmarkEditor.Rename
+        }
+        BookmarkItem {
+            text: qsTr("Edit Bookmark…")
+            operation: BookmarkEditor.Edit
+        }
+        Controls.MenuSeparator {}
+        BookmarkItem {
+            text: qsTr("Move Up")
+            enabled: root.canMoveUp
+            operation: BookmarkEditor.MoveUp
+        }
+        BookmarkItem {
+            text: qsTr("Move Down")
+            enabled: root.canMoveDown
+            operation: BookmarkEditor.MoveDown
+        }
+        Controls.MenuSeparator {}
+        BookmarkItem {
+            text: qsTr("Remove Bookmark")
+            operation: BookmarkEditor.Remove
+        }
+    }
     component CutItem: Command {
         command: DirectoryController.Cut
         label: qsTr("Cut")
@@ -133,6 +204,13 @@ Item {
             icon.name: "document-preview"
             visible: root.controller.contextPreview
             enabled: visible
+            height: visible ? implicitHeight : 0
+        }
+        Command {
+            command: DirectoryController.AddBookmark
+            label: qsTr("Add Bookmark…")
+            visible: root.controller.contextBookmark
+            enabled: visible && !root.editor.busy
             height: visible ? implicitHeight : 0
         }
         Controls.MenuSeparator {}
@@ -174,6 +252,13 @@ Item {
             command: DirectoryController.NewFile
             label: qsTr("New File")
             icon.name: "document-new"
+        }
+        Command {
+            command: DirectoryController.AddBookmark
+            label: qsTr("Bookmark Current Folder…")
+            visible: root.controller.contextBookmark
+            enabled: visible && !root.editor.busy
+            height: visible ? implicitHeight : 0
         }
         Controls.MenuSeparator {}
         Command {

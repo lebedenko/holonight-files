@@ -2228,6 +2228,7 @@ TEST(DirectoryController, ActivateBookmarkNavigatesOnceTheDirectoryExists) {
   writeFile(home, "holonight/holonight-files/places.toml",
             "version = 1\n[[bookmarks]]\npath = \"" + home.filePath("target").toUtf8() + "\"\n");
   DirectoryController controller;
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !controller.places()->bookmarks()->busy(); }));
   const auto row = findPlaceRow(*controller.places(), home.filePath("target"));
   ASSERT_GE(row, 0);
   const QPersistentModelIndex bookmarkIndex(controller.places()->index(row));
@@ -2252,6 +2253,7 @@ TEST(DirectoryController, ActivateBookmarkShowsUnavailableMessageWithoutNavigati
   writeFile(home, "holonight/holonight-files/places.toml",
             "version = 1\n[[bookmarks]]\npath = \"" + home.filePath("target").toUtf8() + "\"\n");
   DirectoryController controller;
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !controller.places()->bookmarks()->busy(); }));
   const auto row = findPlaceRow(*controller.places(), home.filePath("target"));
   ASSERT_GE(row, 0);
   const QPersistentModelIndex bookmarkIndex(controller.places()->index(row));
@@ -2280,6 +2282,7 @@ TEST(DirectoryController, NavigationBetweenActivationAndResolutionSuppressesBook
             "version = 1\n[[bookmarks]]\npath = \"" + home.filePath("target").toUtf8() + "\"\n");
   DirectoryController controller;
   ASSERT_TRUE(openSettled(controller, home.filePath("elsewhere")));
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !controller.places()->bookmarks()->busy(); }));
   const auto row = findPlaceRow(*controller.places(), home.filePath("target"));
   ASSERT_GE(row, 0);
   controller.activateBookmark(row);  // dispatches an async recheck, snapshotting navigation_serial_
@@ -2302,6 +2305,7 @@ TEST(DirectoryController, TwoBookmarkActivationsAddNoWarnings) {
   files_test::RecordingWarningSink warnings;
   DirectoryControllerTestAccess::setWarningSink(controller,
                                                 std::shared_ptr<WarningSink>(&warnings, [](WarningSink*) {}));
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !controller.places()->bookmarks()->busy(); }));
   const auto row = findPlaceRow(*controller.places(), home.filePath("target"));
   ASSERT_GE(row, 0);
   const QPersistentModelIndex bookmarkIndex(controller.places()->index(row));
@@ -2336,6 +2340,7 @@ TEST(DirectoryController, BookmarkCompletionPreservesInterveningInteractionGuard
       ASSERT_TRUE(openSettled(controller, home.filePath("current")));
       controller.handleKey("j");
       ASSERT_TRUE(quickLookReady(controller));
+      ASSERT_TRUE(QTest::qWaitFor([&] { return !controller.places()->bookmarks()->busy(); }));
       const auto row = findPlaceRow(*controller.places(), home.filePath("target"));
       ASSERT_GE(row, 0);
       QSignalSpy resolved(controller.places(), &PlacesModel::bookmarkRecheckResolved);

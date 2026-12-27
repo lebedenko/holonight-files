@@ -44,9 +44,22 @@ Public — shown only for the ones actually configured, with no fallback if
 that file is missing, so `~/Projects` appears only via its own
 `XDG_PROJECTS_DIR` entry or a bookmark); and user-managed bookmarks read from
 `$XDG_DATA_HOME/holonight/holonight-files/places.toml` (`~/.local/share/...` when
-`XDG_DATA_HOME` is unset, empty, or not absolute). Files never creates,
-writes, or watches either file — edit them yourself (or with
-`xdg-user-dirs-update` for the first) and restart to apply changes.
+`XDG_DATA_HOME` is unset, empty, or not absolute). Edit XDG directories with
+`xdg-user-dirs-update` and restart Files to refresh those entries.
+
+Right-click **Places** or a single folder in List or Grid and choose **Add
+Bookmark…**. The listing background offers **Bookmark Current Folder…**.
+Right-click a bookmark to rename it, edit its path, move it up or down, or
+remove it. Menu and Shift+F10 open the keyboard menu. Clear the display name
+to use the folder name. Each action saves immediately. Removing a bookmark
+leaves the folder intact.
+
+Files creates `places.toml` on the first addition and watches it for changes.
+Concurrent edits to other keys merge automatically. When bookmark changes
+conflict, compare the ordered lists before choosing **Reload from Disk**,
+**Keep Mine** or **Cancel**. Keep Mine asks again if the collection changes
+during review. Invalid documents suspend writes until repaired. Files over
+64 KiB remain readable and reloadable in read-only mode.
 
 `places.toml` looks like:
 

@@ -4,6 +4,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -614,4 +615,35 @@ TEST(ContextMenu, FolderSettingsAndRefresh) {
   ASSERT_TRUE(controller.invokeContextAction(controller.beginContext(Source::Entry, 0), Action::Open));
   ASSERT_TRUE(settled(controller));
   EXPECT_EQ(controller.currentPath(), dir.filePath("folder"));
+}
+
+TEST(ContextMenu, BookmarkEligibilityAndCancellation) {
+  using Source = DirectoryController::ContextSource;
+  using Action = DirectoryController::ContextAction;
+  QTemporaryDir dir(fixturePattern("bookmark-context"));
+  const ScopedXdgDataHome home(dir.path());
+  ASSERT_TRUE(QDir(dir.path()).mkdir("folder"));
+  writeFile(dir, "file");
+  DirectoryController controller;
+  controller.open(dir.path());
+  auto* editor = controller.places()->bookmarks();
+  ASSERT_TRUE(settled(controller));
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !editor->busy(); }));
+  QSignalSpy requests(editor, &BookmarkEditor::editRequested);
+  for (bool grid : {false, true}) {
+    controller.setIconView(grid);
+    const int file = controller.beginContext(Source::Entry, 1);
+    EXPECT_FALSE(controller.contextBookmark());
+    EXPECT_FALSE(controller.invokeContextAction(file, Action::AddBookmark));
+    const int folder = controller.beginContext(Source::Entry, 0);
+    ASSERT_TRUE(controller.contextBookmark());
+    ASSERT_TRUE(controller.invokeContextAction(folder, Action::AddBookmark));
+    EXPECT_EQ(requests.takeFirst().at(1).toString(), dir.filePath("folder"));
+    editor->cancel();
+    const int background = controller.beginContext(Source::Background, -1);
+    ASSERT_TRUE(controller.invokeContextAction(background, Action::AddBookmark));
+    EXPECT_EQ(requests.takeFirst().at(1).toString(), dir.path());
+    editor->cancel();
+  }
+  EXPECT_FALSE(QFile::exists(dir.filePath("holonight/holonight-files/places.toml")));
 }

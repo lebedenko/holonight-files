@@ -1340,3 +1340,33 @@ TEST(ContextMenu, ScrolledTrashTargetsClickedRowAtPointer) {
   EXPECT_NEAR(menu->property("x").toReal(), point.x(), 1);
   EXPECT_NEAR(menu->property("y").toReal(), point.y(), 1);
 }
+
+TEST(PlacesWindow, BookmarkKeyboardMenuAndCancelRestoreSidebar) {
+  const SeededUserDirs seeded(0);
+  ASSERT_TRUE(QDir(seeded.data_home.path()).mkpath("holonight/holonight-files"));
+  files_test::writeFile(seeded.data_home, "holonight/holonight-files/places.toml",
+                        "version=1\n[[bookmarks]]\npath='/missing'\n[[bookmarks]]\npath='/second'\n");
+  PlacesWindow view;
+  ASSERT_TRUE(view.start());
+  ASSERT_TRUE(QTest::qWaitFor([&] { return view.controller.places()->rowCount() == 4; }));
+  view.sidebar->forceActiveFocus();
+  QTest::keyClick(view.window, Qt::Key_Down);
+  ASSERT_EQ(view.places->property("currentIndex").toInt(), 1);
+  auto* dialog = view.window->findChild<QObject*>("bookmarkDialog");
+  ASSERT_NE(dialog, nullptr);
+  for (auto key : {Qt::Key_Menu, Qt::Key_F10}) {
+    QTest::keyClick(view.window, key, key == Qt::Key_F10 ? Qt::ShiftModifier : Qt::NoModifier);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return view.window->property("contextMenuVisible").toBool(); }));
+    QTest::keyClick(view.window, Qt::Key_Down);
+    QTest::keyClick(view.window, Qt::Key_Return);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return dialog->property("visible").toBool(); }));
+    EXPECT_TRUE(view.window->findChild<QQuickItem*>("bookmarkPath")->property("readOnly").toBool());
+    QTest::keyClick(view.window, Qt::Key_Escape);
+    ASSERT_TRUE(QTest::qWaitFor(
+        [&] { return view.sidebar->hasActiveFocus() && !view.window->property("contextMenuVisible").toBool(); }));
+  }
+  auto* editor = view.controller.places()->bookmarks();
+  ASSERT_TRUE(editor->begin(editor->generation(), "/missing", BookmarkEditor::Action::MoveDown, {}));
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !editor->busy() && view.places->property("currentIndex").toInt() == 2; }));
+  EXPECT_EQ(view.row()->property("path").toString(), "/missing");
+}

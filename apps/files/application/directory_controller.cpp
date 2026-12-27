@@ -93,6 +93,7 @@ DirectoryController::DirectoryController(HoloNight::System::StorageController* s
           [this] { lifecycle_.workerFinished(&navigation_.model()); });
   connect(&navigation_.model(), &DirectoryModel::locationResolved, devices_, &DevicesModel::resolvedLocation);
   connect(&navigation_.model(), &DirectoryModel::restoreValidated, this, &DirectoryController::handleRestoreValidated);
+  connect(places_.bookmarks(), &BookmarkEditor::notice, this, &DirectoryController::setStatusMessage);
   connect(&places_, &PlacesModel::bookmarkRecheckResolved, this, &DirectoryController::handleBookmarkRecheckResolved);
   connect(&navigation_.model(), &DirectoryModel::loadSucceeded, this,
           [this](const QString& path, LocationClassifier::Classification classification) {

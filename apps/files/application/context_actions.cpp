@@ -1,5 +1,8 @@
 #include "directory_controller.h"
 
+#include <QFile>
+
+#include <HolonightFileBrowser/native_path.h>
 #include <limits>
 
 namespace {
@@ -73,6 +76,15 @@ int DirectoryController::beginContext(ContextSource source, int row) {
   return context_.token;
 }
 
+bool DirectoryController::contextBookmark() const {
+  if (context_.count == 0) {
+    return !BookmarkStore::resolvePath(context_.directory).isEmpty();
+  }
+  return context_.count == 1 && navigation_.currentSourceIndex().data(DirectoryModel::IsDirRole).toBool() &&
+         HolonightFileBrowser::absoluteNativePath(context_.target) &&
+         QFile::encodeName(QFile::decodeName(context_.target)) == context_.target;
+}
+
 bool DirectoryController::contextPreview() const {
   return context_.count == 1 && !navigation_.currentSourceIndex().data(DirectoryModel::IsDirRole).toBool() &&
          canPreviewSelection();
@@ -87,6 +99,15 @@ bool DirectoryController::invokeContextAction(int token, ContextAction action) {
   }
   using Action = ContextAction;
   using Kind = FileCommand::Kind;
+  if (action == Action::AddBookmark) {
+    if (!contextBookmark()) {
+      return false;
+    }
+    auto path = context_.count == 0 ? currentPath() : QFile::decodeName(context_.target);
+    invalidateContext();
+    auto* editor = places_.bookmarks();
+    return editor->begin(editor->generation(), {}, BookmarkEditor::Action::Add, path);
+  }
   const int count = context_.count;
   const bool preview = contextPreview();
   invalidateContext();

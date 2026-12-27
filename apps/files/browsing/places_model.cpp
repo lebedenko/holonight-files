@@ -6,22 +6,24 @@
 
 #include <QDir>
 #include <QMetaObject>
-#include <QSet>
 
+#include <algorithm>
 #include <thread>
 #include <utility>
 
 PlacesModel::PlacesModel(QObject* parent)
-    : PlacesModel(QDir::homePath(), XdgPaths::userDirsFilePath(), XdgPaths::placesFilePath(),
-                  std::make_shared<StatPlaceAvailabilityChecker>(), std::make_shared<StderrWarningSink>(), parent) {}
+    : QAbstractListModel(parent),
+      guard_(std::make_shared<DeliveryGuard>()),
+      checker_(std::make_shared<StatPlaceAvailabilityChecker>()) {
+  initialize(QDir::homePath(), XdgPaths::userDirsFilePath(), XdgPaths::placesFilePath(),
+             std::make_shared<StderrWarningSink>(), false);
+}
 
 PlacesModel::PlacesModel(const QString& homePath, const QString& userDirsFilePath, const QString& placesFilePath,
                          std::shared_ptr<PlaceAvailabilityChecker> checker,
                          const std::shared_ptr<WarningSink>& warnings, QObject* parent)
     : QAbstractListModel(parent), guard_(std::make_shared<DeliveryGuard>()), checker_(std::move(checker)) {
-  guard_->model = this;
-  buildPlaces(homePath, userDirsFilePath, placesFilePath, *warnings);
-  dispatchStartupChecks();
+  initialize(homePath, userDirsFilePath, placesFilePath, warnings, true);
 }
 
 PlacesModel::~PlacesModel() {
@@ -29,9 +31,10 @@ PlacesModel::~PlacesModel() {
   guard_->model = nullptr;
 }
 
-void PlacesModel::buildPlaces(const QString& homePath, const QString& userDirsFilePath, const QString& placesFilePath,
-                              WarningSink& warnings) {
-  QSet<QString> seen;
+void PlacesModel::initialize(const QString& homePath, const QString& userDirsFilePath, const QString& placesFilePath,
+                             const std::shared_ptr<WarningSink>& warnings, bool synchronous) {
+  guard_->model = this;
+  QHash<QString, QString> reserved;
   const auto append = [&](const QString& name, const QString& path, const QString& icon, Origin origin,
                           bool startsBookmarks) {
     places_.append({
@@ -43,7 +46,6 @@ void PlacesModel::buildPlaces(const QString& homePath, const QString& userDirsFi
         .status = Status::Checking,
         .starts_bookmarks = startsBookmarks,
     });
-    seen.insert(path);
   };
 
   const auto standardPlaces = PlaceList::standardPlaces(homePath, userDirsFilePath);
@@ -53,28 +55,52 @@ void PlacesModel::buildPlaces(const QString& homePath, const QString& userDirsFi
   }
   place_icons_ = PlaceList::iconMap(standardPlaces);
 
-  bool bookmarksStarted = false;
-  for (const auto& bookmark : BookmarkStore::read(placesFilePath, warnings)) {
-    if (seen.contains(bookmark.path)) {
-      auto describer = tr("an earlier bookmark");
-      for (const auto& place : places_) {
-        if (place.path == bookmark.path) {
-          if (place.origin == Origin::Home) {
-            describer = tr("Home");
-          } else if (place.origin == Origin::XdgUserDirectory) {
-            describer = place.name;
-          }
-          break;
-        }
-      }
-      warnings.warn(QStringLiteral("%1: bookmark \"%2\" duplicates %3").arg(placesFilePath, bookmark.path, describer));
-      continue;  // REQ-F-017
-    }
-    append(bookmark.name, bookmark.path, QStringLiteral("user-bookmarks"), Origin::Bookmark, !bookmarksStarted);
-    bookmarksStarted = true;
+  for (const auto& place : standardPlaces) {
+    reserved.insert(place.path, place.name);
   }
   append(tr("Trash"), QStringLiteral("trash:/"), QStringLiteral("user-trash"), Origin::Trash, false);
   places_.last().status = Status::Available;
+  dispatchStartupChecks();
+  editor_ = new BookmarkEditor(placesFilePath, warnings, this);
+  connect(editor_, &BookmarkEditor::committed, this, &PlacesModel::reconcileBookmarks);
+  editor_->start(std::move(reserved), synchronous);
+}
+
+void PlacesModel::reconcileBookmarks() {
+  QList<Place> updated;
+  QHash<QString, Place> previous;
+  for (const auto& place : places_) {
+    if (place.origin == Origin::Bookmark) {
+      previous.insert(place.path, place);
+    } else if (place.origin != Origin::Trash) {
+      updated.append(place);
+    }
+  }
+  bool first = true;
+  for (const auto& bookmark : editor_->visible()) {
+    auto place = previous.value(bookmark.path);
+    if (place.id == 0) {
+      place.id = next_id_++;
+      place.path = bookmark.path;
+      place.icon_name = QStringLiteral("user-bookmarks");
+      place.origin = Origin::Bookmark;
+      dispatchCheck(place.id, 0, place.path);
+    }
+    place.name = bookmark.name;
+    place.starts_bookmarks = first;
+    first = false;
+    updated.append(place);
+  }
+  updated.append(places_.last());
+  if (updated.size() == places_.size() &&
+      std::ranges::equal(updated, places_, [](const Place& left, const Place& right) {
+        return left.id == right.id && left.name == right.name;
+      })) {
+    return;
+  }
+  beginResetModel();
+  places_ = std::move(updated);
+  endResetModel();
 }
 
 void PlacesModel::dispatchStartupChecks() {

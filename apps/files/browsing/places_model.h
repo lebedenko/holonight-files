@@ -1,5 +1,6 @@
 #pragma once
 
+#include "places/bookmark_editor.h"
 #include "places/place_list.h"
 #include "warning_sink.h"
 
@@ -16,6 +17,7 @@
 // (SPEC.md places-sources). Constructed once by DirectoryController, exactly like today.
 class PlacesModel : public QAbstractListModel {
   Q_OBJECT
+  Q_PROPERTY(BookmarkEditor* bookmarks READ bookmarks CONSTANT)
  public:
   enum class Origin : quint8 { Home, XdgUserDirectory, Bookmark, Trash };
   Q_ENUM(Origin)
@@ -34,6 +36,7 @@ class PlacesModel : public QAbstractListModel {
     StartsBookmarksRole,
   };
 
+  BookmarkEditor* bookmarks() { return editor_; }
   explicit PlacesModel(QObject* parent = nullptr);
   // Test seam: overrides real XDG env resolution and the real stat()-based checker
   // (REQ-NF-001/002 tests inject a recording/blocking checker here).
@@ -70,7 +73,7 @@ class PlacesModel : public QAbstractListModel {
  private:
   friend struct PlacesModelTestAccess;
   struct Place {
-    quint64 id = 0;  // stable across the model's lifetime; rows are never reordered except removal
+    quint64 id = 0;  // preserved only while the destination remains present
     QString name;
     QString path;
     QString icon_name;
@@ -79,8 +82,10 @@ class PlacesModel : public QAbstractListModel {
     bool starts_bookmarks = false;
     quint64 recheck_generation = 0;  // guards stale recheckBookmark() deliveries (REQ-NF-003)
   };
-  void buildPlaces(const QString& homePath, const QString& userDirsFilePath, const QString& placesFilePath,
-                   WarningSink& warnings);
+  void initialize(const QString& homePath, const QString& userDirsFilePath, const QString& placesFilePath,
+                  const std::shared_ptr<WarningSink>& warnings, bool synchronous);
+  void reconcileBookmarks();
+  BookmarkEditor* editor_ = nullptr;
   void dispatchStartupChecks();
   void deliverResult(quint64 placeId, quint64 generation, bool available);
   [[nodiscard]] int rowForId(quint64 placeId) const;

@@ -28,8 +28,8 @@ HnApplicationWindow {
     visible: true
     title: qsTr("HoloNight Files")
 
-    readonly property bool contextMenuVisible: contextMenu.active
-    readonly property bool contextAllowed: !commands.visible && !headerBar.editingLocation && !pathFinder.visible && !controller.finderOpen && !controller.quickLookOpen && !controller.tasks.hasPrompt && !trashView.editingDestination && !directoryListing.dragging && (controller.trashView || controller.transfersEnabled)
+    readonly property bool contextMenuVisible: contextMenu.active || bookmarkDialogs.active
+    readonly property bool contextAllowed: !bookmarkDialogs.active && !commands.visible && !headerBar.editingLocation && !pathFinder.visible && !controller.finderOpen && !controller.quickLookOpen && !controller.tasks.hasPrompt && !trashView.editingDestination && !directoryListing.dragging && (controller.trashView || controller.transfersEnabled)
     readonly property bool listingFocus: {
         for (let item = activeFocusItem; item; item = item.parent) {
             if (item === directoryListing || item === trashView)
@@ -40,8 +40,29 @@ HnApplicationWindow {
     Shortcut {
         sequences: ["Shift+F10", "Menu"]
         autoRepeat: false
-        enabled: window.contextAllowed && window.listingFocus && !window.contextMenuVisible
-        onActivated: contextMenu.show(-1, window.controller.trashView ? trashView.menuAnchor() : directoryListing.menuAnchor(), true)
+        enabled: window.contextAllowed && (window.listingFocus || sidebarPanel.activeFocus) && !window.contextMenuVisible
+        onActivated: {
+            if (sidebarPanel.activeFocus)
+                sidebarPanel.menuAtCursor();
+            else
+                contextMenu.show(-1, window.controller.trashView ? trashView.menuAnchor() : directoryListing.menuAnchor(), true);
+        }
+    }
+    BookmarkDialogs {
+        id: bookmarkDialogs
+        anchors.fill: parent
+        editor: window.controller.places.bookmarks
+        onDismissed: window.restoreMenuFocus()
+    }
+    function restoreMenuFocus(): void {
+        if (!window.contextAllowed || window.contextMenuVisible)
+            return;
+        if (contextMenu.sidebar)
+            sidebarPanel.forceActiveFocus(Qt.TabFocusReason);
+        else if (window.controller.trashView)
+            trashView.focusListing();
+        else
+            directoryListing.focusListing();
     }
     FilesContextMenu {
         id: contextMenu
@@ -49,14 +70,7 @@ HnApplicationWindow {
         controller: window.controller
         trash: trashView
         allowed: window.contextAllowed
-        onDismissed: {
-            if (!window.contextAllowed)
-                return;
-            if (window.controller.trashView)
-                trashView.focusListing();
-            else
-                directoryListing.focusListing();
-        }
+        onDismissed: window.restoreMenuFocus()
     }
 
     function routePanelFocus(direction: string): void {
@@ -263,6 +277,7 @@ HnApplicationWindow {
                 SidebarPanel {
                     id: sidebarPanel
                     objectName: "sidebarPanel"
+                    onBookmarkMenu: (path, position, up, down) => contextMenu.showBookmark(path, position, up, down)
                     controller: window.controller
                     anchors.fill: parent
                 }

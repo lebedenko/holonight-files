@@ -6,7 +6,7 @@ preserves earlier implementation and acceptance records.
 | Milestone | Deliverable | Status |
 |---|---|---|
 | **M1** | Context menus | Complete |
-| **M2** | Bookmark management | Planned |
+| **M2** | Bookmark management | Awaiting acceptance |
 | **M3** | PDF Quick Look | Planned |
 | **M4** | Responsive layout hardening | Planned |
 | **M5** | Video and audio previews | Planned |
@@ -27,9 +27,11 @@ See the [requirements](sdd/context-menus/SPEC.md),
 [design](sdd/context-menus/DESIGN.md) and
 [acceptance record](sdd/context-menus/TASKS.md#verification-record).
 
-M2–M6 receive separate designs in their own planning cycles.
+M3–M6 receive separate designs in their own planning cycles.
 
 ## M2 — Bookmark management
+
+See the [design and acceptance checks](sdd/bookmark-management/DESIGN.md).
 
 - Add, rename, edit, remove and reorder bookmarks.
 - Integrate bookmark actions into the sidebar and context menus.

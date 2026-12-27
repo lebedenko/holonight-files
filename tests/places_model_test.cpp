@@ -6,6 +6,8 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QSaveFile>
+#include <QScopeGuard>
 #include <QSemaphore>
 #include <QSignalSpy>
 #include <QTest>
@@ -24,6 +26,7 @@ using files_test::RecordingWarningSink;
 using files_test::writeFile;
 
 struct PlacesModelTestAccess {
+  static void deliverObsolete(PlacesModel& model, quint64 placeId) { model.deliverResult(placeId, 1, true); }
   static void deliverStartupResult(PlacesModel& model, int row, bool available) {
     model.deliverResult(model.places_[row].id, 0, available);
   }
@@ -476,4 +479,179 @@ TEST(PlacesModel, NoWarningsDuringAvailabilityChecksOrRechecks) {
   model->recheckBookmark(2);
   QTest::qWait(30);
   EXPECT_EQ(fixture.warnings->messages.size(), countAfterConstruction);
+}
+
+namespace {
+using Operation = BookmarkEditor::Action;
+bool idle(BookmarkEditor* editor) {
+  return QTest::qWaitFor([editor] { return !editor->busy(); });
+}
+}  // namespace
+
+TEST(BookmarkEditing, AtomicCreationValidationAndRemoval) {
+  ModelFixture fixture;
+  const auto model = fixture.build();
+  auto* editor = model->bookmarks();
+  QSignalSpy failures(editor, &BookmarkEditor::failed);
+  EXPECT_FALSE(QFile::exists(fixture.placesPath()));
+  ASSERT_TRUE(editor->begin(editor->generation(), {}, Operation::Add, {}));
+  EXPECT_FALSE(editor->submit("relative", {}).isEmpty());
+  EXPECT_FALSE(editor->submit(fixture.home.path(), {}).isEmpty());
+  EXPECT_FALSE(QFile::exists(fixture.placesPath()));
+  const auto target = fixture.home.filePath("missing");
+  ASSERT_TRUE(editor->submit(target, "My folder").isEmpty());
+  ASSERT_TRUE(idle(editor));
+  ASSERT_EQ(failures.count(), 0);
+  ASSERT_EQ(model->rowCount(), 3);
+  EXPECT_EQ(model->index(1).data(PlacesModel::NameRole).toString(), "My folder");
+  ASSERT_TRUE(editor->begin(editor->generation(), {}, Operation::Add, {}));
+  EXPECT_FALSE(editor->submit(target + "/../missing", {}).isEmpty());
+  editor->cancel();
+  ASSERT_TRUE(editor->begin(editor->generation(), target, Operation::Rename, {}));
+  ASSERT_TRUE(editor->submit(target, {}).isEmpty());
+  ASSERT_TRUE(idle(editor));
+  EXPECT_EQ(model->index(1).data(PlacesModel::NameRole).toString(), "missing");
+  ASSERT_TRUE(editor->begin(editor->generation(), target, Operation::Remove, {}));
+  ASSERT_TRUE(idle(editor));
+  EXPECT_EQ(model->rowCount(), 2);
+  auto state = BookmarkStore::load(fixture.placesPath());
+  EXPECT_TRUE(state.valid);
+  EXPECT_TRUE(state.document.revision.exists);
+  EXPECT_EQ(state.count, 0);
+}
+
+TEST(BookmarkEditing, HiddenRowsAndStaleGenerations) {
+  ModelFixture fixture;
+  fixture.writePlaces(
+      "version=1\n[[bookmarks]]\npath=42\n[[bookmarks]]\npath='/one'\nunknown=true\n[[bookmarks]]\npath='/one' # "
+      "duplicate\n[[bookmarks]]\npath='/two'\n");
+  const auto model = fixture.build();
+  auto* editor = model->bookmarks();
+  const auto generation = editor->generation();
+  EXPECT_FALSE(editor->begin(generation, "/one", Operation::MoveUp, {}));
+  ASSERT_TRUE(editor->begin(generation, "/two", Operation::Rename, {}));
+  ASSERT_TRUE(editor->submit("/two", "Two").isEmpty());
+  ASSERT_TRUE(idle(editor));
+  EXPECT_FALSE(editor->begin(generation, "/two", Operation::Remove, {}));
+  ASSERT_TRUE(editor->begin(editor->generation(), "/two", Operation::MoveUp, {}));
+  ASSERT_TRUE(idle(editor));
+  EXPECT_EQ(model->index(1).data(PlacesModel::NameRole).toString(), "Two");
+  const auto state = BookmarkStore::load(fixture.placesPath());
+  EXPECT_EQ(state.count, 4);
+  EXPECT_TRUE(state.document.revision.bytes.contains("path=42"));
+  EXPECT_TRUE(state.document.revision.bytes.contains("# duplicate"));
+  EXPECT_TRUE(state.document.revision.bytes.contains("unknown=true"));
+}
+
+TEST(BookmarkEditing, WatcherRecoversInvalidDeletionAndOversize) {
+  ModelFixture fixture;
+  const auto model = fixture.build();
+  auto* editor = model->bookmarks();
+  fixture.writePlaces("version=1\nbookmarks=[{path='/a'}]\n");
+  ASSERT_TRUE(QTest::qWaitFor([&] { return model->rowCount() == 3; }));
+  fixture.writePlaces("version=2\n");
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !editor->problem().isEmpty(); }));
+  EXPECT_EQ(model->rowCount(), 3);
+  EXPECT_FALSE(editor->begin(editor->generation(), "/a", Operation::Remove, {}));
+  ASSERT_TRUE(QFile::remove(fixture.placesPath()));
+  ASSERT_TRUE(QTest::qWaitFor([&] { return model->rowCount() == 2; }));
+  fixture.writePlaces("version=1\n[[bookmarks]]\npath='/b'\n#" + QByteArray(66000, 'x'));
+  ASSERT_TRUE(QTest::qWaitFor([&] { return model->rowCount() == 3; }));
+  EXPECT_TRUE(editor->problem().contains("64"));
+  EXPECT_FALSE(editor->begin(editor->generation(), "/b", Operation::Remove, {}));
+  fixture.writePlaces("version=1\n[[bookmarks]]\npath='/c'\n");
+  ASSERT_TRUE(QTest::qWaitFor([&] { return editor->problem().isEmpty(); }));
+  EXPECT_EQ(model->index(1).data(PlacesModel::PathRole).toString(), "/c");
+}
+
+TEST(BookmarkEditing, TwoWritersRequireRepeatedReview) {
+  ModelFixture fixture;
+  fixture.writePlaces("version=1\n[[bookmarks]]\npath='/a'\n");
+  const auto first = fixture.build();
+  const auto second = fixture.build();
+  auto* one = first->bookmarks();
+  auto* two = second->bookmarks();
+  QSignalSpy conflicts(two, &BookmarkEditor::conflict);
+  ASSERT_TRUE(one->begin(one->generation(), "/a", Operation::Rename, {}));
+  ASSERT_TRUE(two->begin(two->generation(), "/a", Operation::Rename, {}));
+  ASSERT_TRUE(one->submit("/a", "First").isEmpty());
+  ASSERT_TRUE(idle(one));
+  ASSERT_TRUE(two->submit("/a", "Second").isEmpty());
+  ASSERT_TRUE(QTest::qWaitFor([&] { return conflicts.count() == 1; }));
+  fixture.writePlaces("version=1\nother=17\n[[bookmarks]]\npath='/third'\n");
+  two->keepMine();
+  ASSERT_TRUE(QTest::qWaitFor([&] { return conflicts.count() == 2; }));
+  two->keepMine();
+  ASSERT_TRUE(idle(two));
+  ASSERT_TRUE(QTest::qWaitFor([&] { return first->index(1).data(PlacesModel::NameRole).toString() == "Second"; }));
+  EXPECT_TRUE(BookmarkStore::load(fixture.placesPath()).document.revision.bytes.contains("other=17"));
+}
+
+TEST(BookmarkEditing, StaleCheckAndFailedSaveKeepCommittedDestination) {
+  ModelFixture fixture;
+  fixture.writePlaces("version=1\n[[bookmarks]]\npath='/old'\n");
+  const auto gate = std::make_shared<QSemaphore>();
+  fixture.checker->gates["/old"] = gate;
+  const auto release = qScopeGuard([&] { gate->release(2); });
+  const auto model = fixture.build();
+  auto* editor = model->bookmarks();
+  QSignalSpy resolved(model.get(), &PlacesModel::bookmarkRecheckResolved);
+  QSignalSpy failed(editor, &BookmarkEditor::failed);
+  const auto placeId = model->recheckBookmark(1);
+  ASSERT_NE(placeId, 0U);
+  ASSERT_TRUE(editor->begin(editor->generation(), "/old", Operation::Edit, {}));
+  fixture.writePlaces("version=1\nother='keep'\n[[bookmarks]]\npath='/old' # keep\n");
+  const auto lock = fixture.placesPath() + ".lock";
+  ASSERT_TRUE(QDir().mkdir(lock));
+  ASSERT_TRUE(editor->submit("/new", {}).isEmpty());
+  ASSERT_TRUE(QTest::qWaitFor([&] { return failed.count() == 1; }));
+  EXPECT_EQ(model->index(1).data(PlacesModel::PathRole).toString(), "/old");
+  ASSERT_TRUE(QDir().rmdir(lock));
+  editor->retry();
+  ASSERT_TRUE(idle(editor));
+  EXPECT_EQ(model->index(1).data(PlacesModel::PathRole).toString(), "/new");
+  PlacesModelTestAccess::deliverObsolete(*model, placeId);
+  EXPECT_TRUE(resolved.isEmpty());
+  const auto saved = BookmarkStore::load(fixture.placesPath());
+  EXPECT_TRUE(saved.document.revision.bytes.contains("other='keep'"));
+  EXPECT_TRUE(saved.document.revision.bytes.contains("# keep"));
+}
+
+TEST(BookmarkEditing, AtomicReplacementAndDeletionDuringDraft) {
+  ModelFixture fixture;
+  fixture.writePlaces("version=1\n[[bookmarks]]\npath='/a'\n");
+  const auto model = fixture.build();
+  auto* editor = model->bookmarks();
+  QSaveFile external(fixture.placesPath());
+  ASSERT_TRUE(external.open(QIODevice::WriteOnly));
+  ASSERT_GT(external.write("version=1\n[[bookmarks]]\npath='/changed'\n"), 0);
+  ASSERT_TRUE(external.commit());
+  ASSERT_TRUE(QTest::qWaitFor([&] { return model->index(1).data(PlacesModel::PathRole).toString() == "/changed"; }));
+  ASSERT_TRUE(editor->begin(editor->generation(), "/changed", Operation::Edit, {}));
+  QSignalSpy conflicts(editor, &BookmarkEditor::conflict);
+  ASSERT_TRUE(QFile::remove(fixture.placesPath()));
+  ASSERT_TRUE(editor->submit("/new", {}).isEmpty());
+  ASSERT_TRUE(QTest::qWaitFor([&] { return conflicts.count() == 1; }));
+  EXPECT_FALSE(QFile::exists(fixture.placesPath()));
+  editor->keepMine();
+  ASSERT_TRUE(idle(editor));
+  auto state = BookmarkStore::load(fixture.placesPath());
+  ASSERT_TRUE(state.valid);
+  ASSERT_EQ(state.entries.size(), 1U);
+  EXPECT_EQ(state.entries.front().path, "/new");
+}
+
+TEST(BookmarkEditing, DeletionOfVersionOnlyDocumentDuringFirstAddition) {
+  ModelFixture fixture;
+  fixture.writePlaces("version=1\n");
+  const auto model = fixture.build();
+  auto* editor = model->bookmarks();
+  ASSERT_TRUE(editor->begin(editor->generation(), {}, Operation::Add, {}));
+  ASSERT_TRUE(QFile::remove(fixture.placesPath()));
+  ASSERT_TRUE(editor->submit("/new", {}).isEmpty());
+  ASSERT_TRUE(idle(editor));
+  const auto saved = BookmarkStore::load(fixture.placesPath());
+  ASSERT_TRUE(saved.valid);
+  ASSERT_EQ(saved.entries.size(), 1U);
+  EXPECT_EQ(saved.entries.front().path, "/new");
 }
