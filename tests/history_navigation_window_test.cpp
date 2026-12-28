@@ -22,6 +22,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScopeGuard>
+#include <QSet>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -826,6 +827,75 @@ TEST(WindowHistoryNavigation, MouseSelectsThenDoubleClickOpensFolderInBothViews)
     QTest::mouseDClick(rendered.window, Qt::LeftButton, Qt::NoModifier, center);
     ASSERT_TRUE(QTest::qWaitFor([&] { return rendered.controller.currentPath() == rendered.b; }));
     ASSERT_TRUE(settled(rendered.controller));
+  }
+}
+
+TEST(WindowHistoryNavigation, RenamingPastedFileRefreshesBothViews) {
+  for (bool icons : {false, true}) {
+    SCOPED_TRACE(icons ? "Grid" : "List");
+    QTemporaryDir source(files_test::fixturePattern("rename-source"));
+    QTemporaryDir destination(files_test::fixturePattern("rename-destination"));
+    ASSERT_TRUE(source.isValid() && destination.isValid());
+    const QString original = "HoloNight shortcut management panel.png";
+    const QString renamed = "shortcut-management.png";
+    ASSERT_FALSE(files_test::writeFile(source, original, "payload").isEmpty());
+    for (const auto* name : {"bluetooth.png", "change-wallpapers.png", "profile-settings.png"}) {
+      ASSERT_FALSE(files_test::writeFile(destination, name).isEmpty());
+    }
+
+    HistoryWindow rendered;
+    ASSERT_TRUE(rendered.start());
+    auto& controller = rendered.controller;
+    controller.setIconView(icons);
+    auto* view = rendered.window->findChild<QQuickItem*>(icons ? "directoryGridView" : "directoryListView");
+    ASSERT_NE(view, nullptr);
+    auto* content = view->property("contentItem").value<QQuickItem*>();
+    ASSERT_NE(content, nullptr);
+    const auto* listing = controller.listing();
+    const auto delegatesMatch = [&] {
+      if (listing->rowCount() != 4) {
+        return false;
+      }
+      QSet<int> rows;
+      for (auto* cell : content->childItems()) {
+        if (!cell->isVisible() || !cell->property("index").isValid()) {
+          continue;
+        }
+        const int row = cell->property("index").toInt();
+        const auto index = listing->index(row, 0);
+        const auto name = cell->property("name").toString();
+        const auto size = cell->property("size").toDouble();
+        if (rows.contains(row) || name.isEmpty() || name != index.data(DirectoryModel::NameRole).toString() ||
+            !qIsFinite(size) || size != index.data(DirectoryModel::SizeRole).toDouble()) {
+          return false;
+        }
+        rows.insert(row);
+      }
+      return rows.size() == 4;
+    };
+
+    controller.open(source.path());
+    ASSERT_TRUE(settled(controller));
+    controller.selectEntry(0);
+    ASSERT_TRUE(controller.handleKey("y"));
+    ASSERT_TRUE(controller.handleKey("y"));
+    controller.open(destination.path());
+    ASSERT_TRUE(settled(controller));
+    ASSERT_TRUE(controller.handleKey("p"));
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !controller.tasks()->busy() && delegatesMatch(); }));
+    const auto pasted = listing->match(listing->index(0, 0), DirectoryModel::NameRole, original, 1, Qt::MatchExactly);
+    ASSERT_EQ(pasted.size(), 1);
+    controller.selectEntry(pasted.first().row());
+    ASSERT_TRUE(controller.handleKey("a"));
+    controller.updateInsertText(renamed);
+    controller.commitInsertEditing();
+    EXPECT_TRUE(QTest::qWaitFor(
+        [&] { return listing->index(3, 0).data(DirectoryModel::NameRole).toString() == renamed && delegatesMatch(); }));
+    QFile file(source.filePath(original));
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+    EXPECT_EQ(file.readAll(), "payload");
+    EXPECT_TRUE(QFile::exists(destination.filePath(renamed)));
+    EXPECT_FALSE(QFile::exists(destination.filePath(original)));
   }
 }
 

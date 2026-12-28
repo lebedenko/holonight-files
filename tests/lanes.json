@@ -715,6 +715,7 @@
     "WindowHistoryNavigation.MouseSelectsThenDoubleClickOpensFolderInBothViews",
     "WindowHistoryNavigation.NormalBreadcrumbFitsExtraSmallHeader",
     "WindowHistoryNavigation.QuickLookConsumesHistoryShortcutsUntilClosed",
+    "WindowHistoryNavigation.RenamingPastedFileRefreshesBothViews",
     "WindowHistoryNavigation.ViewSelectorHighlightsControllerSelectionThroughHoverAndModalGuard",
     "WindowPanelFocus.CollectionsHaveOneTabStopAndOneCursor",
     "WindowPanelFocus.HeaderEntryTargetsCurrentSegmentAtRootAndNarrowWidths",

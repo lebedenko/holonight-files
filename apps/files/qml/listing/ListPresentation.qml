@@ -205,6 +205,13 @@ Item {
             Keys.onPressed: event => listingKeys.press(event)
             Keys.onReleased: event => listingKeys.release(event)
             Connections {
+                target: root.controller.listing
+                function onRowsAboutToBeRemoved(): void {
+                    // Finish pending insertions before a rename removes the old row, or delegates can lose their data.
+                    listView.forceLayout();
+                }
+            }
+            Connections {
                 target: root.controller
                 function onNavigated(): void {
                     if (!root.controller.quickLookOpen)
