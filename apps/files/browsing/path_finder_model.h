@@ -7,6 +7,10 @@ class PathFinderModel : public BrowserPathFinderModel {
   explicit PathFinderModel(QObject* parent = nullptr);
   explicit PathFinderModel(PathScanFunction scanner, QObject* parent = nullptr);
 
+  void recordSelection(const QByteArray& native, bool directory, const QString& acceptedQuery);
+
  private:
+  QString history_path_;
+  QVector<HolonightSearch::Selection> history_;
   void configure();
 };

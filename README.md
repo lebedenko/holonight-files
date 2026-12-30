@@ -159,6 +159,13 @@ parent folder and selects the file by its exact filename bytes. The popup stays 
 if the folder cannot be represented exactly or the listing hides the file. Hidden entries are skipped unless Include hidden
 is selected; symlinked folders are never traversed. Space-separated terms match
 in either order, and uppercase characters make the query case-sensitive.
+Compact matches in filename words rank higher. Include a suffix such as `md` or
+`.md` to favor a file with that extension.
+
+Successful finder selections can move a close match up the list. Files keeps up to
+256 recent queries and native destinations in `$XDG_STATE_HOME/holonight-files/finder-history.json`
+(fallback `~/.local/state`). Files and directories learn separately. The preference
+weakens each week and expires after four weeks.
 Results appear during the initial scan. A completed scan is reused when either finder
 reopens or switches between file and directory mode; each root and hidden-path setting
 has its own session cache. Closing the popup leaves indexing running; reopening attaches

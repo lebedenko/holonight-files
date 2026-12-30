@@ -28,6 +28,7 @@
 #include <HolonightFileBrowser/storage/devices_model.h>
 #include <holonight/input.h>
 #include <memory>
+#include <optional>
 
 // QML-facing application coordinator. Private sessions own navigation, editing, preview
 // selection, command parsing and lifecycle state; invokables retain the application contract.
@@ -250,6 +251,12 @@ class DirectoryController : public QObject {
 
   PlacesModel places_;
   PathFinderModel finder_;
+  struct FinderSelection {
+    QByteArray native;
+    QString query;
+    bool directory;
+  };
+  std::optional<FinderSelection> pending_finder_selection_;
   HoloNight::System::StorageController* storage_;
   uint drive_icon_revision_ = 0;
   DevicesModel* devices_;

@@ -14,9 +14,11 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <ctime>
 #include <holonight/search/index.h>
 #include <iostream>
 #include <optional>
+#include <sys/resource.h>
 
 namespace {
 PathScanFunction syntheticScanner(int count) {
@@ -43,6 +45,18 @@ PathScanFunction syntheticScanner(int count) {
   };
 }
 
+void printIo() {
+  QFile io(QStringLiteral("/proc/self/io"));
+  if (io.open(QIODevice::ReadOnly)) {
+    for (const QByteArray& line : io.readAll().split('\n')) {
+      if (line.startsWith("read_bytes:") || line.startsWith("write_bytes:") || line.startsWith("rchar:") ||
+          line.startsWith("wchar:")) {
+        std::cout << line.constData() << '\n';
+      }
+    }
+  }
+}
+
 void printMemory() {
   QFile status(QStringLiteral("/proc/self/status"));
   if (!status.open(QIODevice::ReadOnly)) {
@@ -57,13 +71,17 @@ void printMemory() {
 
 std::optional<QVector<qint64>> measureQuery(PathFinderModel& model, const QString& base) {
   QVector<qint64> samples;
+  QVector<qint64> publication;
   for (int sample = 0; sample < 20; ++sample) {
-    const QString query = sample % 2 == 0 ? base : base + u' ';
+    const QString query = sample % 2 == 0 ? base + u' ' : base;
     QEventLoop loop;
     QTimer timeout;
     timeout.setSingleShot(true);
     bool completed = false;
+    QElapsedTimer publishing;
+    QObject::connect(&model, &QAbstractItemModel::modelAboutToBeReset, &loop, [&] { publishing.start(); });
     QObject::connect(&model, &QAbstractItemModel::modelReset, &loop, [&] {
+      publication.append(publishing.nsecsElapsed());
       completed = true;
       loop.quit();
     });
@@ -78,6 +96,8 @@ std::optional<QVector<qint64>> measureQuery(PathFinderModel& model, const QStrin
     }
     samples.append(timer.nsecsElapsed() / 1'000'000);
   }
+  std::ranges::sort(publication);
+  std::cout << "publication_p95_us=" << publication[18] / 1000 << ' ';
   std::ranges::sort(samples);
   return samples;
 }
@@ -93,6 +113,7 @@ void reconstructBatch(HolonightSearch::Index& index, const QVector<PathCandidate
                 {.name = QStringLiteral("path"), .text = candidate.relative_path, .weight = 0},
             },
         .boost = 0,
+        .file = !candidate.directory,
     };
     (candidate.directory ? directories : files).append(std::move(record));
   }
@@ -109,6 +130,15 @@ bool measureColdSearch(const QString& root) {
     return false;
   }
   std::cout << "cold_index_readiness_ms=" << timer.elapsed() << " records=" << cold.indexedCount() << '\n';
+  QElapsedTimer cancel;
+  cold.setQuery("document");
+  QCoreApplication::processEvents();
+  cancel.start();
+  cold.setQuery("path finder");
+  if (!QTest::qWaitFor([&] { return cold.publishedQuery() == "path finder"; }, 5000)) {
+    return false;
+  }
+  std::cout << "replacement_query_ms=" << cancel.elapsed() << '\n';
   const auto samples = measureQuery(cold, QStringLiteral("path finder"));
   if (!samples) {
     return false;
@@ -130,14 +160,22 @@ int persistenceBenchmark(const QString& root) {
   const std::atomic_bool cancelled = false;
   QElapsedTimer timer;
   timer.start();
+  qint64 writingNs = 0;
   {
     PathIndexStore writer(path, root, policy.fingerprint());
     if (!scanPaths(root, false, policy, cancelled,
-                   [&](const QVector<PathCandidate>& batch) { writer.append(batch); }) ||
+                   [&](const QVector<PathCandidate>& batch) {
+                     QElapsedTimer writing;
+                     writing.start();
+                     writer.append(batch);
+                     writingNs += writing.nsecsElapsed();
+                   }) ||
         !writer.commit(QDateTime::currentMSecsSinceEpoch(), cancelled)) {
       return 6;
     }
   }
+  std::cout << "traversal_us=" << (timer.nsecsElapsed() - writingNs) / 1000 << " snapshot_write_us=" << writingNs / 1000
+            << '\n';
   std::cout << "cold_traversal_persist_ms=" << timer.elapsed() << " disk_bytes=" << QFileInfo(path).size() << '\n';
   qint64 reconstructionNs = 0;
   qint64 completed = 0;
@@ -155,6 +193,7 @@ int persistenceBenchmark(const QString& root) {
   if (!valid) {
     return 7;
   }
+  std::cout << "snapshot_read_us=" << (timer.nsecsElapsed() - reconstructionNs) / 1000 << '\n';
   std::cout << "restored_readiness_ms=" << timer.elapsed() << " reconstruction_ms=" << reconstructionNs / 1000000
             << " records=" << index.size() << '\n';
   timer.restart();
@@ -166,6 +205,7 @@ int persistenceBenchmark(const QString& root) {
                                                                    });
   std::cout << "restored_query_ms=" << timer.elapsed() << " hits=" << results.size() << '\n';
   printMemory();
+  printIo();
   bool first = true;
   PathFinderModel model([&](const QString& selected, bool hidden, const SearchExclusionPolicy& exclusions,
                             const std::atomic_bool& cancel, const PathBatchReady& ready) {
@@ -182,6 +222,7 @@ int persistenceBenchmark(const QString& root) {
   }
   std::cout << "refresh_baseline_memory:" << '\n';
   printMemory();
+  timer.restart();
   model.invalidatePaths({root});
   if (!QTest::qWaitFor([&] { return model.scanning(); }, 5000)) {
     return 9;
@@ -195,8 +236,12 @@ int persistenceBenchmark(const QString& root) {
   if (!QTest::qWaitFor([&] { return !model.scanning(); }, 120000)) {
     return 12;
   }
+  std::cout << "refresh_ms=" << timer.elapsed() << '\n';
   std::cout << "refresh_complete_memory:" << '\n';
   printMemory();
+  printIo();
+  const auto cpu = std::clock();
+  std::cout << "cpu_ms=" << cpu * 1000 / CLOCKS_PER_SEC << '\n';
   return 0;
 }
 }  // namespace
@@ -242,22 +287,32 @@ int main(int argc, char** argv) {
     return 0;
   }
   const int count = arguments.size() > 1 ? arguments.at(1).toInt() : 2'000'000;
+  QTemporaryDir settings;
+  qputenv("XDG_CACHE_HOME", settings.filePath("cache").toUtf8());
+  qputenv("XDG_CONFIG_HOME", settings.filePath("config").toUtf8());
   PathFinderModel model(syntheticScanner(count));
   QElapsedTimer timer;
   qint64 firstResultMs = -1;
+  qint64 stableMs = -1;
+  qint64 firstCount = 0;
   QObject::connect(&model, &QAbstractItemModel::modelReset, &app, [&] {
     if (firstResultMs < 0 && model.rowCount() > 0) {
       firstResultMs = timer.elapsed();
+      firstCount = model.indexedCount();
+    }
+    if (!model.scanning() && model.rowCount() > 0) {
+      stableMs = timer.elapsed();
     }
   });
   timer.start();
   model.start(QStringLiteral("/synthetic"), false);
   model.setQuery(QStringLiteral("lambda audit"));
-  if (!QTest::qWaitFor([&] { return !model.scanning() && firstResultMs >= 0; }, 120'000)) {
+  if (!QTest::qWaitFor([&] { return stableMs >= 0; }, 120'000)) {
     return 1;
   }
   std::cout << "records=" << model.indexedCount() << " cold_scan_ms=" << timer.elapsed()
-            << " first_result_ms=" << firstResultMs << '\n';
+            << " first_count=" << firstCount << " stable_ms=" << stableMs << " first_result_ms=" << firstResultMs
+            << '\n';
   printMemory();
   // Alternating a trailing space models a final keystroke with the same terms.
   for (const QString& query : {
@@ -265,6 +320,10 @@ int main(int argc, char** argv) {
            QStringLiteral("lambda audit"),
            QStringLiteral("audit lambda"),
            QStringLiteral("document 42"),
+           QStringLiteral("d"),
+           QStringLiteral("document"),
+           QStringLiteral("lambda 499992"),
+           QStringLiteral("zzzzzz"),
        }) {
     const auto samples = measureQuery(model, query);
     if (!samples) {
@@ -273,4 +332,11 @@ int main(int argc, char** argv) {
     std::cout << "query=" << query.toStdString() << " p50_ms=" << samples->at(10) << " p95_ms=" << samples->at(18)
               << '\n';
   }
+  printIo();
+  rusage usage{};
+  getrusage(RUSAGE_SELF, &usage);
+  std::cout << "peak_kib=" << usage.ru_maxrss << " cpu_ms="
+            << (usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) * 1000 +
+                   (usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1000
+            << '\n';
 }

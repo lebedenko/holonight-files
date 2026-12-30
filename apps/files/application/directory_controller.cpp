@@ -15,6 +15,7 @@
 #include <HolonightFileBrowser/grid_navigation.h>
 #include <HolonightFileBrowser/native_path.h>
 #include <sys/stat.h>
+#include <utility>
 
 namespace {
 Holonight::NavigationCommand navigationMotion(const FileCommand& command) {
@@ -255,6 +256,7 @@ bool DirectoryController::acceptFinderResult(int row) {
     }
     openInternal(path, {}, operationPath(name), true);
   }
+  pending_finder_selection_ = FinderSelection{native, finder_.publishedQuery(), directory};
   return true;
 }
 void DirectoryController::openInternal(const QString& requestedPath, const QString& fallbackReason,
@@ -325,7 +327,22 @@ void DirectoryController::traverseHistory(int direction, int count) {
   }
 }
 void DirectoryController::cancelPendingRestore() { navigation_.cancelPendingRestore(); }
-void DirectoryController::maybeApplyPendingRestore() { navigation_.maybeApplyPendingRestore(); }
+void DirectoryController::maybeApplyPendingRestore() {
+  navigation_.maybeApplyPendingRestore();
+  if (!pending_finder_selection_ || navigation_.model().scanning()) {
+    return;
+  }
+  const auto selection = std::exchange(pending_finder_selection_, std::nullopt);
+  if (!directoryError().isEmpty()) {
+    return;
+  }
+  const auto selected = selection->directory
+                            ? QFile::encodeName(currentPath())
+                            : listing()->index(cursorRow(), 0).data(DirectoryModel::NativePathRole).toByteArray();
+  if (selected == selection->native) {
+    finder_.recordSelection(selected, selection->directory, selection->query);
+  }
+}
 void DirectoryController::navigateInto(int proxyRow) { navigation_.navigateInto(proxyRow); }
 void DirectoryController::navigateParent() { navigation_.navigateParent(); }
 void DirectoryController::openEntry(int proxyRow) { navigation_.openEntry(proxyRow); }
@@ -467,6 +484,7 @@ void DirectoryController::updateSearchQuery(const QString& query) { editing_.upd
 void DirectoryController::commitSearchEditing() { editing_.commitSearchEditing(); }
 void DirectoryController::cancelSearchEditing() { editing_.cancelSearchEditing(); }
 void DirectoryController::resetForNavigation() {
+  pending_finder_selection_.reset();
   editing_.resetForNavigation();
   commands_.reset();
   preview_selection_.setQuickLookOpen(false);

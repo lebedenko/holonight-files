@@ -644,3 +644,37 @@ TEST(PathFinderModel, UnavailableCachedRootClearsResultsOnReopen) {
   EXPECT_EQ(model.rowCount(), 0);
   EXPECT_EQ(model.indexedCount(), 0);
 }
+
+TEST(PathFinderModel, LearnsSuccessfulDirectorySelectionsAcrossRestart) {
+  QTemporaryDir directory;
+  ASSERT_TRUE(directory.isValid());
+  QTemporaryDir state;
+  ASSERT_TRUE(state.isValid());
+  const auto previous = qgetenv("XDG_STATE_HOME");
+  qputenv("XDG_STATE_HOME", state.path().toUtf8());
+  const auto restore = qScopeGuard([&] {
+    if (previous.isNull()) {
+      qunsetenv("XDG_STATE_HOME");
+    } else {
+      qputenv("XDG_STATE_HOME", previous);
+    }
+  });
+  const auto preferred = directory.filePath("holonight-file-browser");
+  ASSERT_TRUE(QDir().mkdir(preferred));
+  ASSERT_TRUE(QDir().mkdir(directory.filePath("holonight-files")));
+  for (int i = 0; i < 3; ++i) {
+    DirectoryController controller;
+    auto& finder = *controller.finder();
+    finder.start(directory.path(), true);
+    ASSERT_TRUE(settled(finder));
+    finder.setQuery(i == 0 ? "hol fil" : "fil   hol");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return finder.rowCount() == 2; }));
+    if (i == 2) {
+      EXPECT_EQ(finder.pathAt(0), preferred);
+    } else {
+      ASSERT_TRUE(controller.acceptFinderResult(finder.pathAt(0) == preferred ? 0 : 1));
+      EXPECT_EQ(controller.currentPath(), preferred);
+      ASSERT_TRUE(QTest::qWaitFor([&] { return !controller.scanning(); }));
+    }
+  }
+}

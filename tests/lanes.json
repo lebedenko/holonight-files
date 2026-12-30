@@ -442,6 +442,7 @@
     "PathFinderModel.HomeWarmupAttachesAndPersistsAcrossModelRestart",
     "PathFinderModel.InvalidationDebouncesAndRejectsCancelledGeneration",
     "PathFinderModel.LargeTreeColdScanAndWarmQuery",
+    "PathFinderModel.LearnsSuccessfulDirectorySelectionsAcrossRestart",
     "PathFinderModel.MissingRootReportsErrorAndObsoleteQueryDoesNotReturn",
     "PathFinderModel.NativeActivation",
     "PathFinderModel.PeriodicRefreshRetriesFailuresAtIntervalAndStopsWhenClosed",
