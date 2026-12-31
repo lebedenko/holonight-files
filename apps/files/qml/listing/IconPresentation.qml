@@ -215,6 +215,7 @@ Item {
                 topPadding: 0
                 bottomPadding: 0
                 currentItemSelects: false
+                selectionStyle: HnListDelegate.Fill
                 solidSelection: false
                 keyboardCursor: !inlineEditor.activeFocus && cell.GridView.isCurrentItem && (activeFocus || cell.GridView.view.activeFocus)
                 HnSurfaceFrame {

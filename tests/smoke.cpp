@@ -3532,7 +3532,8 @@ TEST(Files, SelectionHighlightsFollowMembershipInBothPresentations) {
       for (auto entry = entries.cbegin(); entry != entries.cend(); ++entry) {
         auto* overlay = findVisual(entry.value(), "hnSelectableDelegateSelectedOverlay");
         ASSERT_NE(overlay, nullptr);
-        EXPECT_EQ(entry.value()->property("solidSelection").toBool(), !icons);
+        EXPECT_FALSE(entry.value()->property("solidSelection").toBool());
+        EXPECT_EQ(entry.value()->property("selectionGlow").toBool(), !icons);
         EXPECT_EQ(entry.value()->property("highlighted").toBool(), overlay->isVisible());
         if (!icons && overlay->isVisible()) {
           for (const auto* name : {"filenameRun", "sizeColumnField", "modifiedColumnField"}) {
