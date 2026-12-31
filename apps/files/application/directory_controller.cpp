@@ -256,7 +256,11 @@ bool DirectoryController::acceptFinderResult(int row) {
     }
     openInternal(path, {}, operationPath(name), true);
   }
-  pending_finder_selection_ = FinderSelection{native, finder_.publishedQuery(), directory};
+  pending_finder_selection_ = FinderSelection{
+      .native = native,
+      .query = finder_.publishedQuery(),
+      .directory = directory,
+  };
   return true;
 }
 void DirectoryController::openInternal(const QString& requestedPath, const QString& fallbackReason,

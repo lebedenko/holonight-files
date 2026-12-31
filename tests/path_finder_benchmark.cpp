@@ -46,9 +46,9 @@ PathScanFunction syntheticScanner(int count) {
 }
 
 void printIo() {
-  QFile io(QStringLiteral("/proc/self/io"));
-  if (io.open(QIODevice::ReadOnly)) {
-    for (const QByteArray& line : io.readAll().split('\n')) {
+  QFile counters(QStringLiteral("/proc/self/io"));
+  if (counters.open(QIODevice::ReadOnly)) {
+    for (const QByteArray& line : counters.readAll().split('\n')) {
       if (line.startsWith("read_bytes:") || line.startsWith("write_bytes:") || line.startsWith("rchar:") ||
           line.startsWith("wchar:")) {
         std::cout << line.constData() << '\n';
@@ -244,6 +244,39 @@ int persistenceBenchmark(const QString& root) {
   std::cout << "cpu_ms=" << cpu * 1000 / CLOCKS_PER_SEC << '\n';
   return 0;
 }
+int traversalBenchmark(const QString& root) {
+  QStringList diagnostics;
+  const auto policy = SearchExclusionPolicy::compile(SearchSettings().exclusions(), diagnostics);
+  const std::atomic_bool cancelled = false;
+  for (const bool prune : {false, true}) {
+    QElapsedTimer traversal;
+    int candidates = 0;
+    traversal.start();
+    const bool available =
+        scanPaths(root, true, prune ? policy : SearchExclusionPolicy{}, cancelled,
+                  [&](const QVector<PathCandidate>& batch) { candidates += static_cast<int>(batch.size()); });
+    if (!available) {
+      return 3;
+    }
+    std::cout << "pruned=" << prune << " candidates=" << candidates
+              << " traversal_us=" << traversal.nsecsElapsed() / 1000 << '\n';
+  }
+  PathFinderModel model;
+  model.setIncludeHidden(true);
+  model.start(root, false);
+  if (!QTest::qWaitFor([&] { return !model.scanning(); }, 120'000)) {
+    return 4;
+  }
+  model.stop();
+  model.start(root, false);
+  std::cout << "reopen_reused=" << !model.scanning() << " records=" << model.indexedCount() << '\n';
+  const auto samples = measureQuery(model, QStringLiteral("needle"));
+  if (!samples) {
+    return 5;
+  }
+  std::cout << "warm_query_p50_ms=" << samples->at(10) << " warm_query_p95_ms=" << samples->at(18) << '\n';
+  return 0;
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -253,38 +286,7 @@ int main(int argc, char** argv) {
     return persistenceBenchmark(QDir(arguments.at(2)).absolutePath());
   }
   if (arguments.size() == 3 && arguments.at(1) == QStringLiteral("--traverse")) {
-    const QString& root = arguments.at(2);
-    QStringList diagnostics;
-    const auto policy = SearchExclusionPolicy::compile(SearchSettings().exclusions(), diagnostics);
-    const std::atomic_bool cancelled = false;
-    for (const bool prune : {false, true}) {
-      QElapsedTimer traversal;
-      int candidates = 0;
-      traversal.start();
-      const bool available =
-          scanPaths(root, true, prune ? policy : SearchExclusionPolicy{}, cancelled,
-                    [&](const QVector<PathCandidate>& batch) { candidates += static_cast<int>(batch.size()); });
-      if (!available) {
-        return 3;
-      }
-      std::cout << "pruned=" << prune << " candidates=" << candidates
-                << " traversal_us=" << traversal.nsecsElapsed() / 1000 << '\n';
-    }
-    PathFinderModel model;
-    model.setIncludeHidden(true);
-    model.start(root, false);
-    if (!QTest::qWaitFor([&] { return !model.scanning(); }, 120'000)) {
-      return 4;
-    }
-    model.stop();
-    model.start(root, false);
-    std::cout << "reopen_reused=" << !model.scanning() << " records=" << model.indexedCount() << '\n';
-    const auto samples = measureQuery(model, QStringLiteral("needle"));
-    if (!samples) {
-      return 5;
-    }
-    std::cout << "warm_query_p50_ms=" << samples->at(10) << " warm_query_p95_ms=" << samples->at(18) << '\n';
-    return 0;
+    return traversalBenchmark(arguments.at(2));
   }
   const int count = arguments.size() > 1 ? arguments.at(1).toInt() : 2'000'000;
   QTemporaryDir settings;
@@ -335,8 +337,10 @@ int main(int argc, char** argv) {
   printIo();
   rusage usage{};
   getrusage(RUSAGE_SELF, &usage);
-  std::cout << "peak_kib=" << usage.ru_maxrss << " cpu_ms="
-            << (usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) * 1000 +
-                   (usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1000
-            << '\n';
+  const auto seconds = usage.ru_utime.tv_sec + usage.ru_stime.tv_sec;
+  const auto microseconds = usage.ru_utime.tv_usec + usage.ru_stime.tv_usec;
+  const auto cpuMs = (seconds * 1000) + (microseconds / 1000);
+  // glibc exposes the getrusage peak RSS field through an anonymous union.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access)
+  std::cout << "peak_kib=" << usage.ru_maxrss << " cpu_ms=" << cpuMs << '\n';
 }

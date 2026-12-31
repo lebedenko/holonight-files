@@ -33,8 +33,12 @@ QVector<HolonightSearch::Selection> readHistory(const QString& path) {
     }
     const auto source = row[0].toString();
     if (source == "files" || source == "directories") {
-      history.append({source, QString::fromLatin1(QByteArray::fromHex(row[1].toString().toLatin1())), row[2].toString(),
-                      row[3].toInteger()});
+      history.append({
+          .source = source,
+          .id = QString::fromLatin1(QByteArray::fromHex(row[1].toString().toLatin1())),
+          .query = row[2].toString(),
+          .timestampMs = row[3].toInteger(),
+      });
     }
   }
   return history;
@@ -106,8 +110,12 @@ void PathFinderModel::recordSelection(const QByteArray& native, bool directory, 
   if (writable) {
     history_ = readHistory(history_path_);
   }
-  history_.prepend({directory ? QStringLiteral("directories") : QStringLiteral("files"), QString::fromLatin1(native),
-                    query, QDateTime::currentMSecsSinceEpoch()});
+  history_.prepend({
+      .source = directory ? QStringLiteral("directories") : QStringLiteral("files"),
+      .id = QString::fromLatin1(native),
+      .query = query,
+      .timestampMs = QDateTime::currentMSecsSinceEpoch(),
+  });
   if (history_.size() > maxEntries) {
     history_.resize(maxEntries);
   }
@@ -116,8 +124,12 @@ void PathFinderModel::recordSelection(const QByteArray& native, bool directory, 
   }
   QJsonArray rows;
   for (const auto& selection : std::as_const(history_)) {
-    rows.append(QJsonArray{selection.source, QString::fromLatin1(selection.id.toLatin1().toHex()), selection.query,
-                           selection.timestampMs});
+    rows.append(QJsonArray{
+        selection.source,
+        QString::fromLatin1(selection.id.toLatin1().toHex()),
+        selection.query,
+        selection.timestampMs,
+    });
   }
   const auto bytes = QJsonDocument(rows).toJson(QJsonDocument::Compact);
   QSaveFile file(history_path_);
