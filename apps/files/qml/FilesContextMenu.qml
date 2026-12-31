@@ -120,13 +120,37 @@ Item {
         }
     }
     component Command: Controls.MenuItem {
+        id: item
         required property int command
         required property string label
         property string hint: ""
-        text: hint ? label + "\t" + hint : label
+        text: label
+        rightPadding: leftPadding + (hint ? keyHint.implicitWidth + HnMetrics.internalSpacing(HnControlSize.Normal) : 0)
         Accessible.name: label
         onTriggered: if (root.allowed)
             root.controller.invokeContextAction(root.token, command)
+
+        Text {
+            id: keyHint
+            // Fusion's content color has no change notification. Follow the rendered label instead.
+            readonly property Text styledLabel: {
+                for (const child of item.contentItem.children) {
+                    if (child instanceof Text && child.text === item.text)
+                        return child;
+                }
+                return null;
+            }
+            objectName: "contextMenuKeyHint"
+            anchors.right: parent.right
+            anchors.rightMargin: item.leftPadding
+            anchors.verticalCenter: parent.verticalCenter
+            visible: item.hint !== ""
+            text: item.hint
+            textFormat: Text.PlainText
+            font: item.font
+            color: styledLabel?.color ?? item.palette.text
+            Accessible.ignored: true
+        }
     }
     component BookmarkItem: Controls.MenuItem {
         required property int operation

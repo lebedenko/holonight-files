@@ -1199,6 +1199,43 @@ TEST(CommandPalette, WindowActionsAndBlockedContexts) {
   EXPECT_FALSE(window->isVisible());
 }
 
+namespace {
+
+void checkKeyHints(QQuickWindow* window, const char* menuName, const QStringList& expected) {
+  auto* menu = window->findChild<QObject*>(menuName);
+  ASSERT_NE(menu, nullptr);
+  ASSERT_TRUE(menu->property("visible").toBool());
+  QStringList visible;
+  qreal right = 0;
+  for (auto* hint : menu->findChildren<QQuickItem*>("contextMenuKeyHint")) {
+    auto* item = hint->parentItem();
+    const auto text = item->property("hint").toString();
+    EXPECT_EQ(item->property("text"), item->property("label"));
+    EXPECT_EQ(hint->isVisible(), item->isVisible() && !text.isEmpty());
+    if (!hint->isVisible()) {
+      continue;
+    }
+    SCOPED_TRACE(text.toStdString());
+    EXPECT_EQ(hint->property("text").toString(), text);
+    if (visible.isEmpty()) {
+      right = HistoryWindow::sceneRight(hint);
+    }
+    visible.append(text);
+    EXPECT_NEAR(HistoryWindow::sceneRight(hint), right, 1);
+    auto* content = item->property("contentItem").value<QQuickItem*>();
+    ASSERT_NE(content, nullptr);
+    EXPECT_LT(HistoryWindow::sceneRight(content), hint->mapToScene({0, 0}).x());
+    EXPECT_GE(hint->x(), 0);
+    EXPECT_LE(hint->x() + hint->width(), item->width());
+    EXPECT_EQ(hint->property("font"), item->property("font"));
+    const auto color = item->property("foregroundColor");
+    EXPECT_EQ(hint->property("color"), color.isValid() ? color : content->property("color"));
+  }
+  EXPECT_EQ(visible, expected);
+}
+
+}  // namespace
+
 TEST(ContextMenu, KeyboardAndPointerIsolation) {
   HistoryWindow view;
   ASSERT_TRUE(view.start());
@@ -1208,21 +1245,53 @@ TEST(ContextMenu, KeyboardAndPointerIsolation) {
     return QTest::qWaitFor([&] { return !active() && view.list->hasActiveFocus(); });
   };
   view.controller.selectEntry(1);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return view.controller.preview()->quickLookEligible(); }));
+  const auto originalSize = view.window->size();
+  const int minimumWidth = view.window->minimumWidth();
+  view.window->setMinimumWidth(0);
+  view.window->resize(220, 400);
+  auto* entryMenu = view.window->findChild<QObject*>("entryContextMenu");
+  ASSERT_NE(entryMenu, nullptr);
   for (const auto key : {Qt::Key_F10, Qt::Key_Menu}) {
     QTest::keyClick(view.window, key, key == Qt::Key_F10 ? Qt::ShiftModifier : Qt::NoModifier);
     ASSERT_TRUE(QTest::qWaitFor(active));
     EXPECT_EQ(view.controller.contextCount(), 1);
+    if (key == Qt::Key_F10) {
+      EXPECT_LT(entryMenu->property("width").toReal(), entryMenu->property("widestItem").toReal());
+    }
+    QTest::keyClick(view.window, Qt::Key_Down);
+    checkKeyHints(view.window, "entryContextMenu", {"Enter", "Space", "dd", "yy", "Ctrl+Shift+C", "i", "D"});
     QTest::keyClick(view.window, Qt::Key_O, Qt::ControlModifier);
     QTest::keyClick(view.window, Qt::Key_D, Qt::ShiftModifier);
     EXPECT_EQ(view.controller.currentPath(), view.c);
     EXPECT_FALSE(view.controller.tasks()->hasPrompt());
     ASSERT_TRUE(dismiss());
+    view.window->setMinimumWidth(minimumWidth);
+    view.window->resize(originalSize);
   }
+  view.controller.vim()->enterVisual(1);
+  QTest::keyClick(view.window, Qt::Key_Menu);
+  ASSERT_TRUE(QTest::qWaitFor(active));
+  checkKeyHints(view.window, "entryContextMenu", {"Enter", "d", "y", "Ctrl+Shift+C", "D"});
+  ASSERT_TRUE(dismiss());
+  view.controller.handleKey("ArrowDown");
+  QTest::keyClick(view.window, Qt::Key_Menu);
+  ASSERT_TRUE(QTest::qWaitFor(active));
+  checkKeyHints(view.window, "selectionContextMenu", {"d", "y", "D"});
+  ASSERT_TRUE(dismiss());
+  view.controller.selectEntry(1);
+  view.controller.handleKey("Ctrl+V");
+  ASSERT_EQ(view.controller.vim()->currentMode(), VimModeController::Mode::Mark);
+  QTest::keyClick(view.window, Qt::Key_Menu);
+  ASSERT_TRUE(QTest::qWaitFor(active));
+  checkKeyHints(view.window, "entryContextMenu", {"Enter", "d", "y", "Ctrl+Shift+C", "D"});
+  ASSERT_TRUE(dismiss());
   auto* header = view.window->findChild<QQuickItem*>("directoryColumnHeader");
   ASSERT_NE(header, nullptr);
   QTest::mouseClick(view.window, Qt::RightButton, Qt::NoModifier, header->mapToScene({8, 8}).toPoint());
   ASSERT_TRUE(QTest::qWaitFor(active));
   EXPECT_EQ(view.controller.contextCount(), 0);
+  checkKeyHints(view.window, "directoryContextMenu", {"p", ".", "s"});
   QTest::keyClick(view.window, Qt::Key_Down);
   QTest::keyClick(view.window, Qt::Key_Return);
   ASSERT_TRUE(QTest::qWaitFor([&] { return view.controller.vim()->editingIsCreate() && !active(); }));
@@ -1266,6 +1335,7 @@ TEST(ContextMenu, EntryHitsAndPromptPriorityInBothProfiles) {
       QTest::mouseClick(view.window, Qt::RightButton, Qt::NoModifier, point);
       ASSERT_TRUE(QTest::qWaitFor(active));
       ASSERT_EQ(view.controller.contextCount(), 2);
+      checkKeyHints(view.window, "selectionContextMenu", {"d", "y", "D"});
       QTest::mouseClick(view.window, Qt::BackButton, Qt::NoModifier, point);
       EXPECT_EQ(view.controller.currentPath(), view.c);
       if (active()) {
